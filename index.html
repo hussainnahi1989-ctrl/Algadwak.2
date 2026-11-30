@@ -27721,6 +27721,20 @@ function nbPromoShow(){
       if(leaves.length) cells.push({td:td, leaves:leaves});
     });
     if(!cells.length) return;
+    /* v95: كل سطر في الخلية وحدة مستقلة بنوعه (المادة / المدرّس / عناوين الجدول / غيرها) — لكل نوع حجم موحّد خاص به،
+       فتكبير المادة لا يصغّر المدرّس ولا عناوين الشعب، وكل نوع يأخذ أكبر حجم يتسع لعرض خلاياه */
+    (function(){
+      var I0=PV.info||{}, sS=new Set(I0.subjEls||[]), tS=new Set(I0.teachEls||[]);
+      var baseOf=function(l){ var k=l.getAttribute && l.getAttribute('data-nbk'); if(k && !sS.has(l) && !tS.has(l)){ var o=PV.doc.querySelector('.nbpv-sheet:not(.nbpv-clone) [data-nbk="'+k+'"]'); if(o) return o; } return l; };
+      var roleOf=function(td, l){ if(td.tagName==='TH') return 'th'; var b=baseOf(l); if(sS.has(b)) return 'subj'; if(tS.has(b)) return 'teach'; return 'o'; };
+      var units=[];
+      cells.forEach(function(c){
+        var lines=[];
+        c.leaves.forEach(function(l){ var r=l.getBoundingClientRect(), ln=null; for(var i=0;i<lines.length;i++){ if(r.top<lines[i].bot-1 && r.bottom>lines[i].top+1){ ln=lines[i]; break; } } if(ln){ ln.leaves.push(l); ln.top=Math.min(ln.top,r.top); ln.bot=Math.max(ln.bot,r.bottom); } else lines.push({leaves:[l], top:r.top, bot:r.bottom}); });
+        lines.forEach(function(ln){ units.push({td:c.td, leaves:ln.leaves, role:roleOf(c.td, ln.leaves[0])}); });
+      });
+      cells=units;
+    })();
     /* صفحة الجدول الكامل تُلائم بمقياس أفقي مستقل: إن صار الجدول أعرض من الصفحة تُضغط الحروف أفقيًا،
        لذا تُحسب المساحة المتاحة بنسبة عرض الصفحة إلى عرض الجدول فيبقى الخط بشكله الطبيعي */
     var mpage=root.querySelector('.print-page.master-one');
@@ -27781,21 +27795,37 @@ function nbPromoShow(){
     };
     /* ملاءمة أفقية متكررة بحجم موحّد T (≤ Tmax): كل الخلايا بالحجم نفسه، والخلايا النادرة الأطول تُصغَّر وحدها */
     var hfit=function(Tmax){
-      var at=function(T){ cells.forEach(function(c){ c.G=T; c.nw=true; }); paint(); var R=roomsOf(); return {ok:pct(R)>=0.99, R:R}; };
+      var roles=[]; cells.forEach(function(c){ if(roles.indexOf(c.role)<0) roles.push(c.role); });
+      var T={}, good={};
+      roles.forEach(function(ro){ T[ro]=Tmax; });
+      var at=function(){ cells.forEach(function(c){ c.G=T[c.role]; c.nw=true; }); paint(); return roomsOf(); };
+      var pctRole=function(R, ro){ var a=[]; cells.forEach(function(c,i){ if(c.role===ro) a.push(R[i]); }); return pct(a); };
       /* v94: تقدير مباشر بدل البحث الثنائي (عرض النص يتناسب مع حجم الخط) — قياسان أو ثلاثة بدل عشرة */
-      var T=Tmax, r=at(T), good=r.ok?T:0, goodR=r.ok?r:null;
-      for(var it=0; it<5; it++){
-        var f=pct(r.R), nT=Math.max(Tmax*0.04, Math.min(Tmax, T*f*0.985));
-        if(Math.abs(nT-T)<T*0.02) break;
-        T=nT; r=at(T); if(r.ok && T>good){ good=T; goodR=r; }
+      var R=at();
+      for(var it=0; it<6; it++){
+        var changed=false;
+        roles.forEach(function(ro){
+          var f=pctRole(R, ro);
+          if(f>=0.99 && (good[ro]==null || T[ro]>good[ro])) good[ro]=T[ro];
+          var nT=Math.max(Tmax*0.04, Math.min(Tmax, T[ro]*f*0.985));
+          if(Math.abs(nT-T[ro])>T[ro]*0.02){ T[ro]=nT; changed=true; }
+        });
+        if(!changed) break;
+        R=at();
       }
-      for(var it3=0; it3<4 && !goodR; it3++){ T=Math.max(Tmax*0.04, T*0.9); r=at(T); if(r.ok){ good=T; goodR=r; } }
-      if(goodR && T!==good){ T=good; r=at(T); }
-      /* الخلايا النادرة الأطول من البقية: تُصغَّر وحدها (وإن احتاجت أكثر من 40% تلتف على سطرين) */
+      roles.forEach(function(ro){ if(pctRole(R, ro)>=0.99 && (good[ro]==null || T[ro]>good[ro])) good[ro]=T[ro]; });
+      for(var it3=0; it3<4 && roles.some(function(ro){ return good[ro]==null; }); it3++){
+        roles.forEach(function(ro){ if(good[ro]==null) T[ro]=Math.max(Tmax*0.04, T[ro]*0.9); }); R=at();
+        roles.forEach(function(ro){ if(good[ro]==null && pctRole(R, ro)>=0.99) good[ro]=T[ro]; });
+      }
+      var diff=roles.some(function(ro){ return good[ro]!=null && good[ro]!==T[ro]; });
+      roles.forEach(function(ro){ if(good[ro]!=null) T[ro]=good[ro]; });
+      if(diff) R=at();
+      /* الأسطر النادرة الأطول من البقية: تُصغَّر وحدها (وإن احتاجت أكثر من 40% تلتف على سطرين) */
       var any=false;
-      cells.forEach(function(c, i){ if(r.R[i]<0.995){ var g=T*r.R[i]; if(g<T*0.6){ g=T*0.6; c.nw=false; } c.G=g; any=true; } });
+      cells.forEach(function(c, i){ if(R[i]<0.995){ var g=T[c.role]*R[i]; if(g<T[c.role]*0.6){ g=T[c.role]*0.6; c.nw=false; } c.G=g; any=true; } });
       if(any) paint();
-      return T;
+      return T.subj!=null ? T.subj : Math.max.apply(null, roles.map(function(ro){ return T[ro]; }));
     };
     PV.fontCapped=false;
     if(mpage) cells.forEach(function(c){ c.leaves.forEach(function(l){ setI(l,'line-height','1.1'); }); });
@@ -27906,10 +27936,13 @@ function nbPromoShow(){
   }
   /* v90 — الورقتان بعد القص بقياس واحد: نفس حجم الخط، ونفس ارتفاع الصفوف (القص الأفقي)، ونفس عرض الأعمدة (القص العمودي) */
   function unifySplit(e1, e2, r1, r2, plan, u){
-    var maxG=function(f){ var m=0; (f&&f.cells||[]).forEach(function(c){ if(c.G>m) m=c.G; }); return m; };
-    var f1=r1.__nbFit, f2=r2.__nbFit, Tc=Math.min(maxG(f1)||9, maxG(f2)||9);
-    var setT=function(f){ if(!f) return; f.cells.forEach(function(c){ if(c.G>Tc) c.G=Tc; }); f.paint(); };
-    if(Tc<9){ setT(f1); setT(f2); }
+    /* لكل نوع (المادة/المدرّس/العناوين…) الحجم نفسه في الورقتين */
+    var maxG=function(f, ro){ var m=0; (f&&f.cells||[]).forEach(function(c){ if((c.role||'o')===ro && c.G>m) m=c.G; }); return m; };
+    var f1=r1.__nbFit, f2=r2.__nbFit, rolesU=[];
+    [f1,f2].forEach(function(f){ (f&&f.cells||[]).forEach(function(c){ var ro=c.role||'o'; if(rolesU.indexOf(ro)<0) rolesU.push(ro); }); });
+    var Tc={}; rolesU.forEach(function(ro){ Tc[ro]=Math.min(maxG(f1,ro)||9, maxG(f2,ro)||9); });
+    var setT=function(f){ if(!f) return; f.cells.forEach(function(c){ var t=Tc[c.role||'o']; if(t<9 && c.G>t) c.G=t; }); f.paint(); };
+    setT(f1); setT(f2);
     try{ boostPeriods(e1.querySelector('.print-page.master-one')); boostPeriods(e2.querySelector('.print-page.master-one')); }catch(e){}
     if(u.type==='fill'){
       var p1=e1.querySelector('.print-page.master-one')||e1.querySelector('.print-page'), p2=e2.querySelector('.print-page.master-one')||e2.querySelector('.print-page');
