@@ -27274,7 +27274,7 @@ function nbPromoShow(){
     PV.touched.forEach(function(css, el){ if(css==null) el.removeAttribute('style'); else el.setAttribute('style', css); });
     PV.touched=new Map();
     (PV.added||[]).forEach(function(n){ try{ n.remove(); }catch(e){} }); PV.added=[];
-    (PV.spans||[]).forEach(function(x){ try{ x.el.colSpan=x.cs; }catch(e){} }); PV.spans=[];
+    (PV.spans||[]).forEach(function(x){ try{ if(x.rs!=null) x.el.rowSpan=x.rs; else x.el.colSpan=x.cs; }catch(e){} }); PV.spans=[];
   }
   function hexA(hex, a){ var h=String(hex||'').replace('#',''); if(h.length===3) h=h.split('').map(function(c){ return c+c; }).join(''); var r=parseInt(h.substr(0,2),16)||0,g=parseInt(h.substr(2,2),16)||0,b=parseInt(h.substr(4,2),16)||0; return 'rgba('+r+','+g+','+b+','+a+')'; }
   function mix(hex, a){ var h=String(hex||'').replace('#',''); if(h.length===3) h=h.split('').map(function(c){ return c+c; }).join(''); var r=parseInt(h.substr(0,2),16)||0,g=parseInt(h.substr(2,2),16)||0,b=parseInt(h.substr(4,2),16)||0; var f=function(c){ return Math.round(255-(255-c)*a); }; return 'rgb('+f(r)+','+f(g)+','+f(b)+')'; }
@@ -27424,6 +27424,7 @@ function nbPromoShow(){
         return;
       }
       sheet.style.width=d.W+'mm'; sheet.style.height=d.H+'mm';
+      if(u.boxSized) sheet.setAttribute('data-box','1');
       box.style.cssText='top:'+d.m+'mm;right:'+d.m+'mm;width:'+(d.W-2*d.m)+'mm;height:'+(d.H-2*d.m)+'mm';
       virt.style.width=vW+'px'; virt.style.height=vH+'px';
       if(u.type==='fill'){
@@ -27516,7 +27517,9 @@ function nbPromoShow(){
     var hs=rows.map(function(r){ return r.offsetHeight||0; }), body=0; for(var a=head;a<rows.length;a++) body+=hs[a];
     var run=0, cutR=-1, best2=1e9;
     var isHeadRow=function(r){ return r && r.cells.length && Array.prototype.every.call(r.cells, function(x){ return x.tagName==='TH'; }); };
-    for(var b=head;b<rows.length-1;b++){ run+=hs[b]; if(cross[b+1] || isHeadRow(rows[b])) continue; var d2=Math.abs(run-body/2); if(d2<best2){ best2=d2; cutR=b; } }
+    /* v91: يُسمح بالقص داخل يوم (خلية اليوم المدمجة تُقسم وتتكرر في الورقة الثانية مع صف العناوين)
+       فتتوازن الورقتان؛ حد اليوم مفضَّل إن كان قريبًا من المنتصف */
+    for(var b=head;b<rows.length-1;b++){ run+=hs[b]; if(isHeadRow(rows[b])) continue; var d2=Math.abs(run-body/2)+(cross[b+1]?body*0.06:0); if(d2<best2){ best2=d2; cutR=b; } }
     if(cutR<0) return null;
     return {ax:'h', ti:mt.i, head:head, cut:cutR, rows:rows.length};
   }
@@ -27536,7 +27539,26 @@ function nbPromoShow(){
       }); });
       if(orig) touch(t); t.style.setProperty('width','100%','important'); t.style.setProperty('table-layout','auto','important');
     } else {
-      var rows=t.rows;
+      var rows=t.rows, cut=plan.cut;
+      /* خلايا مدمجة رأسيًا تعبر خط القص (خلية اليوم) */
+      var spanning=[];
+      for(var r0=plan.head; r0<=cut && r0<rows.length; r0++){ Array.prototype.forEach.call(rows[r0].cells, function(c){ var rs=c.rowSpan||1; if(r0+rs-1>cut) spanning.push({c:c, r:r0, rs:rs}); }); }
+      var nextRow=rows[cut+1];
+      if(part===1){
+        spanning.forEach(function(x){ if(orig) PV.spans.push({el:x.c, rs:x.c.rowSpan}); x.c.rowSpan=cut-x.r+1; });
+      } else if(nextRow){
+        spanning.forEach(function(x){
+          var c2=x.c.cloneNode(true); c2.rowSpan=x.r+x.rs-1-cut; c2.__nbc=x.c.__nbc;
+          var before=Array.prototype.find.call(nextRow.cells, function(o){ return (o.__nbc||0)>(x.c.__nbc||0); });
+          nextRow.insertBefore(c2, before||null);
+        });
+        /* صف عناوين الأعمدة يتكرر في أعلى الورقة الثانية إن بدأت من منتصف يوم */
+        var isH=function(r){ return r && r.cells.length && Array.prototype.every.call(r.cells, function(x){ return x.tagName==='TH'; }); };
+        if(!isH(nextRow)){
+          var hr0=null; for(var r1=cut; r1>=plan.head; r1--){ if(isH(rows[r1])){ hr0=rows[r1]; break; } }
+          if(hr0){ var hc=hr0.cloneNode(true); hc.style.removeProperty('display'); nextRow.parentNode.insertBefore(hc, nextRow); cut=cut+1; }
+        }
+      }
       for(var ri=plan.head; ri<rows.length; ri++){
         var hide = part===1 ? ri>plan.cut : ri<=plan.cut;
         if(hide) hideRow(rows[ri], orig);
@@ -27553,14 +27575,20 @@ function nbPromoShow(){
     scale.style.transform='none'; table.style.width='100%'; table.style.height='auto'; table.style.maxWidth='none';
     void page.offsetHeight;
     var availH=bodyEl.clientHeight||1, availW=bodyEl.clientWidth||1;
+    /* v90: في القص تُوحَّد ارتفاعات الصفوف وعروض الأعمدة بين الورقتين (ارتفاع/عرض مستهدف أصغر من الصفحة) */
+    if(page.__nbTH && page.__nbTH+6<availH) availH=page.__nbTH+6;
+    if(page.__nbTW && page.__nbTW<availW) table.style.setProperty('min-width','0','important'); else table.style.removeProperty('min-width');
+    if(page.__nbTW && page.__nbTW<availW){ availW=page.__nbTW; table.style.setProperty('width',availW+'px','important'); table.style.setProperty('max-width',availW+'px','important'); void table.offsetWidth; } else { table.style.removeProperty('max-width'); }
     var tw=Math.max(table.scrollWidth, availW), th=Math.max(table.scrollHeight,1);
     var sx=(tw>availW&&tw>0)?(availW/tw):1; if(!isFinite(sx)||sx<=0) sx=1;
     var target=Math.max(50, availH-6);
     var tth=Math.max(th, Math.floor(target/sx));
     table.style.height=tth+'px'; void table.offsetHeight; th=Math.max(table.scrollHeight,1);
     var sy=target/th; if(!isFinite(sy)||sy<=0) sy=1;
-    scale.style.cssText='position:relative;margin:0 auto;transform-origin:top right;transform:scale('+sx+','+sy+');width:'+tw+'px;height:'+th+'px;';
-    table.style.width=tw+'px'; table.style.height=tth+'px';
+    var mg=page.__nbAl==='left'?'margin:0 auto 0 0':(page.__nbAl==='right'?'margin:0 0 0 auto':'margin:0 auto');
+    scale.style.cssText='position:relative;'+mg+';transform-origin:top right;transform:scale('+sx+','+sy+');width:'+tw+'px;height:'+th+'px;';
+    if(page.__nbTW) table.style.setProperty('width',tw+'px','important'); else table.style.width=tw+'px';
+    table.style.height=tth+'px';
   }
   function fitSheet(sheetEl, u){
     var d=sheetDims(), boxW=(d.W-2*d.m)*MM, boxH=(d.H-2*d.m)*MM;
@@ -27619,6 +27647,14 @@ function nbPromoShow(){
     });
     return bar;
   }
+  /* اسم المدرسة/العنوان في نصف الشريط: لا يُقتطع بـ«…» — يُصغَّر خطه قليلًا حتى يظهر كاملًا */
+  function fitBarText(bar, orig){
+    Array.prototype.forEach.call(bar.querySelectorAll('*'), function(e){
+      if(!e.offsetWidth || !Array.prototype.some.call(e.childNodes, function(n){ return n.nodeType===3 && n.textContent.trim(); })) return;
+      var fs=parseFloat(PV.win.getComputedStyle(e).fontSize)||0, k=0;
+      while(fs && e.scrollWidth>e.clientWidth+1 && k<8){ fs*=0.92; if(orig) touch(e); e.style.setProperty('font-size',fs.toFixed(2)+'px','important'); k++; }
+    });
+  }
   function splitHF(root, plan, part, orig){
     var I=PV.info||{};
     var heads=hfIn(root, I.pheads, orig), feet=hfIn(root, I.pfeet, orig), bars=[];
@@ -27627,7 +27663,7 @@ function nbPromoShow(){
       if(part===1) feet.forEach(hide); else heads.forEach(hide);
       return bars;
     }
-    heads.forEach(function(H){ try{ bars.push({k:'h', bar:splitBar(H, part, orig, true)}); }catch(e){} });
+    heads.forEach(function(H){ try{ var br=splitBar(H, part, orig, true); bars.push({k:'h', bar:br}); fitBarText(br, orig); }catch(e){} });
     feet.forEach(function(F){ try{ bars.push({k:'f', bar:splitBar(F, part, orig, false)}); }catch(e){} });
     return bars;
   }
@@ -27656,7 +27692,7 @@ function nbPromoShow(){
     /* صفحة الجدول الكامل تُلائم بمقياس أفقي مستقل: إن صار الجدول أعرض من الصفحة تُضغط الحروف أفقيًا،
        لذا تُحسب المساحة المتاحة بنسبة عرض الصفحة إلى عرض الجدول فيبقى الخط بشكله الطبيعي */
     var mpage=root.querySelector('.print-page.master-one');
-    var kOf=function(){ if(!mpage) return 1; var bd=mpage.querySelector('.master-abs-body'), tb=mpage.querySelector('table.master-print')||mpage.querySelector('table'); if(!bd||!tb) return 1; var tw=Math.max(tb.offsetWidth, tb.scrollWidth, 1); return Math.min(1, (bd.clientWidth||tw)/tw); };
+    var kOf=function(){ if(!mpage) return 1; var bd=mpage.querySelector('.master-abs-body'), tb=mpage.querySelector('table.master-print')||mpage.querySelector('table'); if(!bd||!tb) return 1; var tw=Math.max(tb.offsetWidth, tb.scrollWidth, 1), aw=bd.clientWidth||tw; if(mpage.__nbTW && mpage.__nbTW<aw) aw=mpage.__nbTW; return Math.min(1, aw/tw); };
     var K=1;
     var measure=function(c){
       var r=c.td.getBoundingClientRect(); var sx=(r.width/(c.td.offsetWidth||r.width))||1;
@@ -27707,9 +27743,34 @@ function nbPromoShow(){
     PV.fontCapped=false;
     if(mpage) cells.forEach(function(c){ c.leaves.forEach(function(l){ setI(l,'line-height','1.1'); }); });
     var T1=hfit(1);
-    if(!mpage) return;
+    root.__nbFit={cells:cells, paint:paint};
+    if(!mpage){
+      /* v91: الصفحات التي تملأ ورقتها بنفسها (الجدول حسب اليوم، الشعب…): لا يُخفى أي صف تحت التذييل —
+         يُصغَّر الخط بالتساوي حتى يتسع الجدول كله */
+      var sh0=root.closest && root.closest('.nbpv-sheet');
+      if(!(sh0 && sh0.getAttribute('data-box')==='1')) return;
+      var mt=mainTableOf(root); if(!mt) return;
+      var over=function(){
+        var t=mt.t, rows=Array.prototype.filter.call(t.rows, function(r){ return r.offsetHeight>0; }); if(!rows.length) return 0;
+        var lb=rows[rows.length-1].getBoundingClientRect().bottom, tt=t.getBoundingClientRect().top, lim=Infinity;
+        for(var e=t.parentElement; e && e!==sh0; e=e.parentElement){ var cs=win.getComputedStyle(e); if(cs.overflowY!=='visible' || cs.overflow!=='visible'){ lim=Math.min(lim, e.getBoundingClientRect().bottom); break; } }
+        Array.prototype.forEach.call(sh0.querySelectorAll('.print-foot, .print-footer, .ps-foot, .ft'), function(f){ if(f.contains(t) || !f.offsetHeight) return; var r=f.getBoundingClientRect(); if(r.top>tt) lim=Math.min(lim, r.top); });
+        lim=Math.min(lim, sh0.getBoundingClientRect().bottom);
+        return lb-lim;
+      };
+      if(over()<=1) return;
+      var G0=cells.map(function(c){ return c.G; });
+      var setV=function(g){ cells.forEach(function(c,i){ c.G=G0[i]*g; }); paint(); };
+      var lo=0.25, hi=1, ok=0, best=1e9, bestG=1;
+      for(var it=0; it<9; it++){ var mid=(lo+hi)/2; setV(mid); var o=over(); if(o<best){ best=o; bestG=mid; } if(o<=1){ ok=mid; lo=mid; } else hi=mid; }
+      setV(ok||bestG);
+      PV.fontCapped=true;
+      return;
+    }
     /* ارتفاع: أكبر حجم موحّد يتسع للصفحة دون ضغط الحروف رأسيًا */
     var ratio=function(){ var sc=mpage.querySelector('.master-abs-scale'), mm=sc && /scale\(([\d.]+)\s*,\s*([\d.]+)\)/.exec(sc.style.transform||''); if(!mm) return 1; var sx=+mm[1], sy=+mm[2]; return (sx>0&&sy>0)? sy/sx : 1; };
+    /* نص يخرج من خليته رأسيًا (صفوف بارتفاع ثابت لا تكبر مع الخط) */
+    var vOver=function(){ var n=0; for(var i=0;i<cells.length;i++){ var c=cells[i], tr=c.td.getBoundingClientRect(); if(!tr.height) continue; for(var j=0;j<c.leaves.length;j++){ var r=c.leaves[j].getBoundingClientRect(); if(r.height && (r.bottom>tr.bottom+1.5 || r.top<tr.top-1.5)){ n++; break; } } } return n>Math.max(0, cells.length*0.01); };
     var tb=mpage.querySelector('table.master-print')||mpage.querySelector('table');
     var others=[];   /* نصوص الجدول خارج الخلايا (رؤوس الأيام، أرقام الحصص…) */
     Array.prototype.forEach.call(tb.querySelectorAll('*'), function(e){
@@ -27726,9 +27787,9 @@ function nbPromoShow(){
       paint();
     };
     var fitG=1;
-    if(ratio()<0.97){
+    if(ratio()<0.97 || vOver()){
       var lo=0.1, hi=1, ok=0.1;
-      for(var it=0; it<9; it++){ var mid=(lo+hi)/2; setG(mid); if(ratio()>=0.97){ ok=mid; lo=mid; } else hi=mid; }
+      for(var it=0; it<9; it++){ var mid=(lo+hi)/2; setG(mid); if(ratio()>=0.97 && !vOver()){ ok=mid; lo=mid; } else hi=mid; }
       setG(ok); fitG=ok;
     }
     var fitT=T1*fitG;
@@ -27742,13 +27803,116 @@ function nbPromoShow(){
       others.forEach(function(x){ setI(x.e,'font-size',(x.fs*Math.min(1, fitG*rel)).toFixed(2)+'px'); });
       paint();
       /* حدّ للضغط الرأسي حتى لا تتشوه الحروف عند التكبير الكبير */
-      if(ratio()<0.62){
+      if(ratio()<0.75 || vOver()){
         var G1=cells.map(function(c){ return c.G; }), lo2=Math.min(1,fitT/Math.max(0.0001,fin)), hi2=1, ok2=lo2;
         var setS=function(k){ cells.forEach(function(c,i){ c.G=G1[i]*k; }); paint(); };
-        for(var it2=0; it2<7; it2++){ var m2=(lo2+hi2)/2; setS(m2); if(ratio()>=0.62){ ok2=m2; lo2=m2; } else hi2=m2; }
+        for(var it2=0; it2<7; it2++){ var m2=(lo2+hi2)/2; setS(m2); if(ratio()>=0.75 && !vOver()){ ok2=m2; lo2=m2; } else hi2=m2; }
         setS(ok2); PV.fontCapped=true;
       }
     }
+    boostPeriods(mpage);
+  }
+  /* v91: أرقام الحصص في الجدول الكامل واضحة في الطباعة (بحجم خط المادة على الأقل) */
+  function boostPeriods(pg){
+    try{
+      if(!pg) return;
+      var b=Array.prototype.find.call(pg.querySelectorAll('td.mp-slot b'), function(x){ return x.offsetWidth>0; }); if(!b) return;
+      var bs=parseFloat(PV.win.getComputedStyle(b).fontSize)||0; if(!bs) return;
+      var tgt=Math.max(bs*1.05, 7);
+      Array.prototype.forEach.call(pg.querySelectorAll('.mp-periodcell'), function(c){
+        [c].concat(Array.prototype.slice.call(c.querySelectorAll('*'))).forEach(function(e){
+          if(!Array.prototype.some.call(e.childNodes, function(n){ return n.nodeType===3 && n.textContent.trim(); })) return;
+          var cur=parseFloat(PV.win.getComputedStyle(e).fontSize)||0;
+          if(cur<tgt){ setI(e,'font-size',tgt.toFixed(2)+'px'); setI(e,'font-weight','900'); }
+        });
+      });
+      fitMasterPage(pg);
+    }catch(e){}
+  }
+  function splitWidths(e1, e2, plan, u){
+    if(u.type!=='fill' || plan.ax!=='v') return;
+    var p1=e1.querySelector('.print-page.master-one')||e1.querySelector('.print-page'), p2=e2.querySelector('.print-page.master-one')||e2.querySelector('.print-page');
+    if(!p1||!p2) return;
+        var cw=function(pg){ var sc=pg.querySelector('.master-abs-scale'), m=sc&&/scale\(([\d.]+)/.exec(sc.style.transform||''), sx=m?+m[1]:1; var td=Array.prototype.find.call(pg.querySelectorAll('td.mp-slot'), function(x){ return x.offsetWidth>0; }); return td?td.offsetWidth*sx:0; };
+        var w1=cw(p1), w2=cw(p2); if(!w1||!w2) return;
+        if(Math.abs(w1-w2)>Math.min(w1,w2)*0.02){
+          var wide=w1>w2?p1:p2, k=Math.min(w1,w2)/Math.max(w1,w2), bd=wide.querySelector('.master-abs-body');
+          var tb=wide.querySelector('table.master-print')||wide.querySelector('table'), fz=0;
+          /* أعمدة اليوم/الحصة (الورقة الأولى) لا تتغير؛ تُضيَّق أعمدة الحصص فقط */
+          if(wide===p1){ var r0=Array.prototype.find.call(tb.rows, function(r){ return r.querySelector('td.mp-slot'); }); if(r0) Array.prototype.forEach.call(r0.cells, function(c){ if(!/mp-slot/.test(c.className) && c.offsetWidth) fz+=c.offsetWidth; }); }
+          var full=bd?bd.clientWidth:tb.offsetWidth;
+          wide.__nbTW=Math.floor(fz+(full-fz)*k);
+          wide.__nbAl=(wide===p1)?'left':'right';   /* الفراغ في الحافة الخارجية، والجدولان متلاصقان عند خط اللصق */
+          fitMasterPage(wide);
+        }
+  }
+  /* v90 — الورقتان بعد القص بقياس واحد: نفس حجم الخط، ونفس ارتفاع الصفوف (القص الأفقي)، ونفس عرض الأعمدة (القص العمودي) */
+  function unifySplit(e1, e2, r1, r2, plan, u){
+    var maxG=function(f){ var m=0; (f&&f.cells||[]).forEach(function(c){ if(c.G>m) m=c.G; }); return m; };
+    var f1=r1.__nbFit, f2=r2.__nbFit, Tc=Math.min(maxG(f1)||9, maxG(f2)||9);
+    var setT=function(f){ if(!f) return; f.cells.forEach(function(c){ if(c.G>Tc) c.G=Tc; }); f.paint(); };
+    if(Tc<9){ setT(f1); setT(f2); }
+    try{ boostPeriods(e1.querySelector('.print-page.master-one')); boostPeriods(e2.querySelector('.print-page.master-one')); }catch(e){}
+    if(u.type==='fill'){
+      var p1=e1.querySelector('.print-page.master-one')||e1.querySelector('.print-page'), p2=e2.querySelector('.print-page.master-one')||e2.querySelector('.print-page');
+      if(!p1||!p2) return;
+      var rowsOf=function(pg){ var t=pg.querySelector('table.master-print')||pg.querySelector('table'); return t?Array.prototype.filter.call(t.rows, function(r){ return r.offsetHeight>0; }).length:1; };
+      if(plan.ax==='h'){
+        /* نفس عروض الأعمدة في الورقتين: أعمدة الورقة الأولى تُنسخ للثانية */
+        try{
+          var tA=p1.querySelector('table.master-print')||p1.querySelector('table'), tB=p2.querySelector('table.master-print')||p2.querySelector('table');
+          if(tA && tB && !tA.querySelector('colgroup.nbpv-cg') && !tB.querySelector('colgroup.nbpv-cg')){
+            var rA=Array.prototype.find.call(tA.rows, function(r){ return r.offsetHeight>0 && r.querySelector('td.mp-slot') && Array.prototype.every.call(r.cells, function(c){ return (c.colSpan||1)===1; }) && r.cells.length>=2; });
+            var nCols=rA?rA.cells.length:0;
+            if(rA){
+              var ws=Array.prototype.map.call(rA.cells, function(c){ return c.getBoundingClientRect().width; }), sum=ws.reduce(function(x,y){ return x+y; },0);
+              [tA,tB].forEach(function(t, ti){
+                var cg=PV.doc.createElement('colgroup'); cg.className='nbpv-cg nbpv-cg-split';
+                ws.forEach(function(w){ var col=PV.doc.createElement('col'); col.style.width=(100*w/sum).toFixed(3)+'%'; cg.appendChild(col); });
+                t.insertBefore(cg, t.firstChild); if(ti===0) PV.added.push(cg);
+                if(ti===0) touch(t); t.style.setProperty('table-layout','fixed','important');
+              });
+            }
+          }
+        }catch(e){}
+        var a1=(p1.querySelector('.master-abs-body')||{}).clientHeight||0, a2=(p2.querySelector('.master-abs-body')||{}).clientHeight||0;
+        /* كل ورقة تملأ مساحتها (بلا فراغ)؛ القص المتوازن يجعل ارتفاع الصفوف متقاربًا */
+        fitMasterPage(p1); fitMasterPage(p2);
+      }
+      return;
+    }
+    /* القص الأفقي لصفحات تملأ ورقتها بنفسها (جدول معلم/شعبة): نفس ارتفاع الصف في الورقتين */
+    if(false){
+      var m1=mainTableOf(r1), m2=mainTableOf(r2);
+      if(m1 && m2){
+        var info=function(t){ var hdr=0, n=0; Array.prototype.forEach.call(t.rows, function(r){ if(!r.offsetHeight) return; if(Array.prototype.every.call(r.cells, function(c){ return c.tagName==='TH'; })) hdr+=r.offsetHeight; else n++; }); return {H:t.offsetHeight, hdr:hdr, n:n||1}; };
+        var A=info(m1.t), B=info(m2.t);
+        if(A.H && B.H){
+          var hr=Math.min((A.H-A.hdr)/A.n, (B.H-B.hdr)/B.n);
+          var fix=function(t, I, orig){
+            if((I.H-I.hdr)/I.n<=hr*1.02) return;
+            if(orig) touch(t); t.style.setProperty('height',Math.floor(I.hdr+hr*I.n)+'px','important'); t.style.setProperty('min-height','0','important');
+            Array.prototype.forEach.call(t.rows, function(r){ if(!r.offsetHeight || Array.prototype.every.call(r.cells, function(c){ return c.tagName==='TH'; })) return;
+              if(orig) touch(r); r.style.setProperty('height',hr.toFixed(1)+'px','important');
+              Array.prototype.forEach.call(r.cells, function(c){ if(orig) touch(c); c.style.setProperty('height',hr.toFixed(1)+'px','important'); }); });
+            var w=t.parentElement; for(var z=0; z<3 && w && !w.classList.contains('nbpv-fit'); z++){ var cs=PV.win.getComputedStyle(w); if(/flex/.test(cs.display)||cs.height!=='auto'){ if(orig) touch(w); w.style.setProperty('height','auto','important'); w.style.setProperty('flex','0 0 auto','important'); } w=w.parentElement; }
+          };
+          fix(m1.t, A, true); fix(m2.t, B, false);
+        }
+      }
+    }
+    if(u.boxSized) return;
+    /* الصفحات الأخرى (جدول معلم/شعبة…): مقياس واحد للورقتين */
+    var g1=e1.querySelector('.nbpv-fit'), g2=e2.querySelector('.nbpv-fit'); if(!g1||!g2) return;
+    var sOf=function(g){ var m=/scale\(([\d.]+)/.exec(g.style.transform||''); return m?+m[1]:1; };
+    var s1=sOf(g1), s2=sOf(g2), sc=Math.min(s1,s2);
+    var d=sheetDims(), boxW=(d.W-2*d.m)*MM;
+    [[g1,1],[g2,2]].forEach(function(x){
+      var g=x[0], nw=parseFloat(g.style.width)||g.offsetWidth;
+      g.style.transform='scale('+sc+')';
+      var free=Math.max(0, boxW-nw*sc);
+      g.style.right=(plan.ax==='v' ? (x[1]===1?free:0) : free/2)+'px';
+    });
   }
   function applySplitClones(){
     var split=PV.units.some(function(u){ return u.type==='flow'; })?'none':S.split;
@@ -27777,6 +27941,7 @@ function nbPromoShow(){
       try{ fitCellText(root); fitCellText(root2); }catch(e){}
       try{ fitSheet(sh.el, sh.unit); }catch(e){}
       try{ fitSheet(b, sh.unit); }catch(e){}
+      try{ unifySplit(sh.el, b, root, root2, plan, sh.unit); }catch(e){}
       var ba=doc.createElement('div'); ba.className='nbpv-badge'; ba.textContent=split==='v'?'الورقة ١ — اليمنى (فيها الأيام والحصص)':'الورقة ١ — العليا (فيها الترويسة)'; sh.el.appendChild(ba);
       var bb=doc.createElement('div'); bb.className='nbpv-badge'; bb.textContent=split==='v'?'الورقة ٢ — اليسرى (تُلصق بجانب الأولى)':'الورقة ٢ — السفلى (فيها التذييل)'; b.appendChild(bb);
       PV.sheets.push(sh, {el:b, unit:sh.unit, clone:true, virt:b.querySelector('.nbpv-virt')});
@@ -27787,6 +27952,7 @@ function nbPromoShow(){
     if(!PV || !PV.doc || !PV.units) return;
     clearSelMarks();
     restoreAll();
+    try{ Array.prototype.forEach.call(PV.doc.querySelectorAll('.print-page'), function(pg){ pg.__nbTH=0; pg.__nbTW=0; pg.__nbAl=''; }); }catch(e){}
     var d=sheetDims();
     var hasFlow=PV.units.some(function(u){ return u.type==='flow'; });
     var pst=PV.doc.getElementById('nbpv-page');
@@ -27925,6 +28091,7 @@ function nbPromoShow(){
     var deb=0;
     doc.addEventListener('input', function(e){
       if(!S.edit) return;
+      PV.edited=true;
       /* مزامنة النص المعدّل مع العنصر المقابل في الورقة الأخرى (عند القسمة) */
       try{
         var t=e.target; if(t && t.nodeType!==1) t=t.parentElement;
@@ -28026,10 +28193,7 @@ function nbPromoShow(){
       if(!wb.sheets.length){ T('لا توجد بيانات للتصدير','err'); return; }
       var blob=pexXlsxBuild(wb);
       var fname=String(PV.name||'تصدير').replace(/[\\\/:*?"<>|—]+/g,' ').replace(/\s+/g,'_').trim()+'.xlsx';
-      var url=URL.createObjectURL(blob), a=document.createElement('a');
-      a.href=url; a.download=fname; a.style.display='none'; document.body.appendChild(a); a.click();
-      setTimeout(function(){ try{ a.remove(); }catch(e){} try{ URL.revokeObjectURL(url); }catch(e){} }, 4000);
-      T('تم تنزيل ملف الإكسل كما في المعاينة');
+      saveAsDialog(blob, fname, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx', 'ملف الإكسل');
     }catch(err){ try{ console.error(err); }catch(e){} T('تعذّر تصدير الإكسل','err'); }
   }
 
@@ -28042,8 +28206,71 @@ function nbPromoShow(){
     var restore=function(){ z.style.transform=tr; z.style.marginBottom=mb; z.style.marginRight=mr; markSel(); if(wasEdit){ S.edit=true; applyModeClass(); } };
     return fn(restore);
   }
+  /* v91 — «حفظ باسم»: يختار المستخدم اسم الملف ومكان حفظه بدل الحفظ الصامت في التنزيلات.
+     الحاسوب (Chrome/Edge وتطبيق الويندوز): نافذة «حفظ باسم» من النظام.
+     تطبيق الأندرويد المحدَّث (NibrasAndroid.saveFileAs): نافذة النظام لاختيار المجلد والاسم.
+     الآيفون ومتصفحات الهاتف: قائمة المشاركة («حفظ في الملفات» / Drive …).
+     غير ذلك: تنزيل عادي بالاسم المختار. */
+  function saveAsDialog(blob, fname, mime, ext, label){
+    var old=document.getElementById('nbSaveAs'); if(old) old.remove();
+    var base=String(fname||('ملف.'+ext)).replace(new RegExp('\\.'+ext+'$','i'),'');
+    var ov=document.createElement('div'); ov.id='nbSaveAs';
+    ov.style.cssText='position:fixed;inset:0;z-index:2147483600;background:rgba(6,14,34,.55);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:inherit';
+    var isAnd=/Android/i.test(navigator.userAgent||''), isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+    var hint=(window.showSaveFilePicker && !isAnd)?'ستفتح نافذة «حفظ باسم» لتختار المجلد.':((window.NibrasAndroid && NibrasAndroid.saveFileAs)?'ستفتح نافذة الملفات لتختار المجلد.':((isIOS||isAnd)&&navigator.canShare?'ستظهر قائمة المشاركة: اختر «حفظ في الملفات» أو المكان الذي تريده.':((window.NibrasAndroid && NibrasAndroid.saveFile)?'يُحفظ في مجلد التنزيلات (حدّث تطبيق الأندرويد لاختيار المجلد).':'يُحفظ بالاسم المختار عبر المتصفح.')));
+    ov.innerHTML='<div style="background:#fff;color:#14213d;width:100%;max-width:430px;border-radius:20px;padding:20px 18px 16px;box-shadow:0 24px 60px rgba(0,0,0,.35)">'
+      +'<div style="font-size:19px;font-weight:900;margin-bottom:4px">💾 حفظ '+label+'</div>'
+      +'<div style="font-size:12.5px;color:#5b6a8f;font-weight:700;margin-bottom:12px;line-height:1.7">'+hint+'</div>'
+      +'<label style="display:block;font-weight:800;font-size:13px;margin-bottom:5px">اسم الملف</label>'
+      +'<div style="display:flex;align-items:center;gap:6px;direction:rtl"><input id="nbSaveAsName" type="text" style="flex:1;min-width:0;padding:11px 12px;border:1.5px solid #d6deec;border-radius:12px;font:inherit;font-size:15px;background:#fff;color:#14213d"><span style="font-weight:900;color:#5b6a8f;direction:ltr">.'+ext+'</span></div>'
+      +'<div style="display:flex;gap:8px;margin-top:14px"><button type="button" id="nbSaveAsGo" style="flex:1;padding:12px;border:0;border-radius:13px;background:linear-gradient(135deg,#1d4fd7,#1640b0);color:#fff;font:inherit;font-weight:900;font-size:15px;cursor:pointer">💾 حفظ</button>'
+      +'<button type="button" id="nbSaveAsNo" style="padding:12px 16px;border:0;border-radius:13px;background:#eef2fb;color:#25345a;font:inherit;font-weight:900;cursor:pointer">إلغاء</button></div></div>';
+    document.body.appendChild(ov);
+    var inp=ov.querySelector('#nbSaveAsName'); inp.value=base;
+    var close=function(){ try{ ov.remove(); }catch(e){} };
+    ov.querySelector('#nbSaveAsNo').onclick=close;
+    ov.addEventListener('click', function(e){ if(e.target===ov) close(); });
+    var download=function(name){
+      var url=URL.createObjectURL(blob), a=document.createElement('a');
+      a.href=url; a.download=name; a.style.display='none'; document.body.appendChild(a); a.click();
+      setTimeout(function(){ try{ a.remove(); }catch(e){} try{ URL.revokeObjectURL(url); }catch(e){} }, 4000);
+    };
+    ov.querySelector('#nbSaveAsGo').onclick=function(){
+      var nm=String(inp.value||'').replace(/[\\\/:*?"<>|]+/g,' ').trim()||base; var name=nm+'.'+ext;
+      var file=null; try{ file=new File([blob], name, {type:mime}); }catch(e){}
+      /* ١) نافذة «حفظ باسم» (يجب أن تُستدعى مباشرة من النقر) */
+      if(window.showSaveFilePicker && !isAnd){
+        var acc={}; acc[mime]=['.'+ext];
+        var pr=null; try{ pr=window.showSaveFilePicker({suggestedName:name, types:[{description:label, accept:acc}]}); }catch(e){ pr=null; }
+        if(pr){ close();
+          pr.then(function(h){ return h.createWritable().then(function(w){ return w.write(blob).then(function(){ return w.close(); }); }).then(function(){ T('✅ تم حفظ '+label+': '+(h.name||name)); }); })
+            .catch(function(e){ if(e && e.name==='AbortError') return; download(name); T('تم تنزيل '+label); });
+          return;
+        }
+      }
+      /* ٢) تطبيق الأندرويد المحدَّث: نافذة النظام لاختيار المجلد */
+      if(window.NibrasAndroid && NibrasAndroid.saveFileAs){
+        close();
+        var rd=new FileReader(); rd.onload=function(){ try{ NibrasAndroid.saveFileAs(name, mime, rd.result); }catch(e){ T('تعذّر الحفظ','err'); } }; rd.readAsDataURL(blob);
+        return;
+      }
+      /* ٣) الآيفون والهاتف (المتصفح): قائمة المشاركة ← «حفظ في الملفات» */
+      if(file && (isIOS||isAnd) && navigator.canShare && navigator.canShare({files:[file]}) && !(window.NibrasAndroid && NibrasAndroid.saveFile)){
+        close();
+        navigator.share({files:[file], title:name}).then(function(){ T('✅ تم حفظ / مشاركة '+label); }).catch(function(e){ if(e && e.name==='AbortError') return; download(name); });
+        return;
+      }
+      /* ٤) تنزيل عادي بالاسم المختار */
+      close(); download(name); T('تم حفظ '+label+' باسم: '+name);
+    };
+    setTimeout(function(){ try{ inp.focus(); inp.select(); }catch(e){} }, 60);
+  }
+  /* v90: بعد التعديل اليدوي على الورقة يُعاد ضبط الخط والملاءمة قبل الطباعة/PDF
+     (نص أطول كُتب في خلية كان يوسّع الجدول فتصغّر الطابعة الورقة كلها) */
+  function refitIfEdited(){ if(PV && PV.edited){ PV.edited=false; try{ var wasEdit=S.edit; applyAll(true); if(wasEdit!==S.edit){} }catch(e){} } }
   function doPrint(){
     if(!PV || !PV.doc) return;
+    refitIfEdited();
     if(window.NibrasAndroid && NibrasAndroid.printInChrome){
       var html=cleanForOutput(function(restore){
         var h='<!DOCTYPE html>'+PV.doc.documentElement.outerHTML; restore(); return h;
@@ -28066,6 +28293,7 @@ function nbPromoShow(){
   var pdfBusy=false;
   async function doPdf(){
     if(!PV || !PV.doc || pdfBusy) return;
+    refitIfEdited();
     pdfBusy=true; showBusy(true, '⏳ جارٍ إنشاء ملف PDF…');
     var restoreFn=null, dayFixes=null, textFixes=null;
     try{
@@ -28112,14 +28340,8 @@ function nbPromoShow(){
       }
       var blob=pdf.output('blob');
       var fname=String((PV.name||'طباعة')+(S.split!=='none'?'_مقسوم':'')+'_'+S.paper).replace(/[\\/:*?"<>|—]+/g,' ').replace(/\s+/g,'_').trim()+'.pdf';
-      var file=null; try{ file=new File([blob], fname, {type:'application/pdf'}); }catch(e){}
-      if(file && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'') && navigator.canShare && navigator.canShare({files:[file]}) && !(window.NibrasAndroid && NibrasAndroid.saveFile)){
-        try{ await navigator.share({files:[file], title:fname}); T('تم حفظ / مشاركة ملف PDF'); return; }catch(e2){ if(e2 && e2.name==='AbortError') return; }
-      }
-      var url=URL.createObjectURL(blob), a=document.createElement('a');
-      a.href=url; a.download=fname; a.style.display='none'; document.body.appendChild(a); a.click();
-      setTimeout(function(){ try{ a.remove(); }catch(e){} try{ URL.revokeObjectURL(url); }catch(e){} }, 4000);
-      T('تم تنزيل ملف PDF بنجاح');
+      showBusy(false);
+      saveAsDialog(blob, fname, 'application/pdf', 'pdf', 'ملف PDF');
     }catch(err){
       T('تعذّر إنشاء ملف PDF: '+((err&&err.message)||err),'err');
     }finally{
