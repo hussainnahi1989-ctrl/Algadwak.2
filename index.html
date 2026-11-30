@@ -4870,6 +4870,11 @@ html[data-theme="night"] .teacher-ban-head{background:linear-gradient(135deg,rgb
             </button>
           </div>
           <p class="hint" style="margin-top:6px">يُطبَّق النمط المختار عند الضغط على «توزيع تلقائي». المواد ذات النصاب الفردي يبقى درسها الأخير مفردًا. اختيارك محفوظ، والتوليد العادي لا يتأثر إطلاقًا.</p>
+          <div class="gen-joint-tog" id="genJointTog">
+            <label class="gjt-row"><span class="gjt-ic">🔗</span><span class="gjt-tx"><b>التوليد مع الدمج</b><small id="gjtSub">الشعب والمراحل المدمجة تُوضع في الوقت نفسه</small></span>
+              <span class="gjt-sw"><input type="checkbox" id="optGenJoint"><i></i></span></label>
+            <button type="button" class="gjt-go" id="gjtGo">⚙️ إعداد الدمج</button>
+          </div>
         </div>
         <div class="field gen-opts" style="margin-top:10px;margin-bottom:0">
           <label>خيارات إضافية</label>
@@ -26571,7 +26576,7 @@ function nbPromoShow(){
   })();
 
   /* ───────────── الحالة ───────────── */
-  var DEF={fontT:100, fontH:100, family:'', thBg:'', thFg:'', dayBg:'', dayFg:'', grid:'', gridW:0, subjFg:'', teachFg:'', headBg:'', headFg:'', footBg:'', footFg:'', colorMode:'orig', tint:30, subjColors:{}, clsMode:'off', clsTint:22, clsColors:{}};
+  var DEF={fontT:100, fontH:100, fSubj:100, fTeach:100, fDay:100, fPer:100, family:'', thBg:'', thFg:'', dayBg:'', dayFg:'', grid:'', gridW:0, subjFg:'', teachFg:'', headBg:'', headFg:'', footBg:'', footFg:'', colorMode:'orig', tint:30, subjColors:{}, clsMode:'off', clsTint:22, clsColors:{}};
   function loadPrefs(){ var p={}; try{ p=JSON.parse(lsGet(LS_PREFS)||'{}')||{}; }catch(e){ p={}; } var o={}; for(var k in DEF) o[k]=(p[k]!==undefined)?p[k]:((k==='subjColors'||k==='clsColors')?{}:DEF[k]); if(typeof o.subjColors!=='object'||!o.subjColors) o.subjColors={}; if(typeof o.clsColors!=='object'||!o.clsColors) o.clsColors={}; return o; }
   function savePrefs(){ if(S && S.__fixed) return; var o={}; for(var k in DEF) o[k]=S[k]; lsSet(LS_PREFS, JSON.stringify(o)); }
   /* وثائق بتصميم رسمي ثابت (جدول التربية): تُعرض بألوانها الحقيقية تمامًا، ولا تُطبَّق عليها ألوان/سمات المعاينة المحفوظة للجداول.
@@ -26610,6 +26615,8 @@ function nbPromoShow(){
     var base='<style id="nbpv-base">'+
       'html,body{overflow:auto!important;height:auto!important;width:auto!important;min-height:0!important;max-height:none!important;position:static!important}'+
       'html,body{margin:0!important;padding:0!important;background:#5d6779!important}'+
+      /* v92: أجهزة الأندرويد تكبّر بعض النصوص تلقائيًا (Font Boosting) داخل المعاينة — فكانت أسماء الأيام تكبر وتُقتطع */
+      'html,body,body *{-webkit-text-size-adjust:100%!important;-moz-text-size-adjust:100%!important;text-size-adjust:100%!important}'+
       'body *{visibility:visible!important}'+
       'body > :not(#nbpvZoom):not(script):not(style):not(link):not(iframe){display:none!important}'+
       '#nbpvZoom{transform-origin:top right;padding:18px 0 40px;display:flex;flex-direction:column;align-items:center;gap:22px;width:max-content;min-width:100%;box-sizing:border-box}'+
@@ -26785,6 +26792,10 @@ function nbPromoShow(){
           grp('نوع الخط','<select class="nbpv-select" data-k="family"><option value="">الأصلي</option><option value="Tajawal">Tajawal تجوّل</option><option value="Tahoma">Tahoma</option><option value="Arial">Arial</option><option value="Times New Roman">Times New Roman</option><option value="Segoe UI">Segoe UI</option></select>')+
           grp('خط الجدول', rng('fontT','',60,250,5,'%'))+
           grp('خط الترويسة', rng('fontH','',60,250,5,'%'))+
+          grp('اسم المادة', rng('fSubj','',50,250,5,'%'))+
+          grp('اسم المدرّس', rng('fTeach','',50,250,5,'%'))+
+          grp('أيام الأسبوع', rng('fDay','',50,250,5,'%'))+
+          grp('أرقام الحصص', rng('fPer','',50,250,5,'%'))+
           '<div class="nbpv-grp" id="nbpvFontNote" style="display:none"><div class="c"><span class="nbpv-note">ℹ️ وصل خط الجدول إلى أكبر حجم يتسع لعرض الخلايا في هذه الورقة (كل الخلايا بالحجم نفسه). لخط أكبر: اختر ورقة A3، أو «قص أفقي» إلى ورقتين، أو أخفِ اسم المدرّس.</span></div></div>'+
         '</div>'+
         '<div class="nbpv-pane" data-pane="colors">'+
@@ -26901,14 +26912,14 @@ function nbPromoShow(){
     root.addEventListener('input', function(e){
       var t=e.target, k=t.getAttribute('data-k');
       if(t.getAttribute('data-r')==='palhex'){ var v=normHex(t.value); var pv=q('[data-r="palprev"]'); if(pv) pv.style.background=v||'transparent'; return; }
-      if(t.type==='range' && k){ S[k]=parseFloat(t.value); if(k in DEF) savePrefs(); var v=PV.root.querySelector('[data-v="'+k+'"]'); if(v) v.textContent=(k==='gridW'&&!S[k]?'الأصلي':S[k]+(v.getAttribute('data-u')||'')); if(k==='tint' && S.colorMode!=='custom'){ S.colorMode='custom'; savePrefs(); syncSegOnly(); } if(k==='clsTint' && S.clsMode!=='on'){ S.clsMode='on'; savePrefs(); syncUI(); } schedule(true); return; }
+      if(t.type==='range' && k){ S[k]=parseFloat(t.value); if(k in DEF) savePrefs(); var v=PV.root.querySelector('[data-v="'+k+'"]'); if(v) v.textContent=(k==='gridW'&&!S[k]?'الأصلي':S[k]+(v.getAttribute('data-u')||'')); if(k==='tint' && S.colorMode!=='custom'){ S.colorMode='custom'; savePrefs(); syncSegOnly(); } if(k==='clsTint' && S.clsMode!=='on'){ S.clsMode='on'; savePrefs(); syncUI(); } scheduleSoon(); return; }
       if(t.type==='color' && k){ S[k]=t.value; savePrefs(); var w=t.closest('.nbpv-sw'); if(w) w.classList.remove('unset'); schedule(); return; }
       if(t.type==='color' && t.hasAttribute('data-subj')){ S.subjColors[t.getAttribute('data-subj')]=t.value; if(S.colorMode!=='custom') S.colorMode='custom'; savePrefs(); syncSegOnly(); schedule(); return; }
       if(t.hasAttribute('data-sel')) { selSet(t.getAttribute('data-sel'), parseFloat(t.value)); return; }
     });
     root.addEventListener('keydown', function(e){ if(e.target.getAttribute && e.target.getAttribute('data-r')==='palhex' && e.key==='Enter'){ e.preventDefault(); palClick(q('[data-pal="hex"]')); } });
     document.addEventListener('pointerdown', function(e){ if(!PV) return; var p=q('.nbpv-pal'); if(!p || p.hidden) return; if(p.contains(e.target) || (e.target.closest && e.target.closest('[data-pick],[data-pick-subj]'))) return; closePalette(); }, true);
-    root.addEventListener('change', function(e){ var t=e.target; if(t.tagName==='SELECT' && t.getAttribute('data-k')){ S[t.getAttribute('data-k')]=t.value; savePrefs(); schedule(true); } if(t.type==='color' && t.hasAttribute('data-subj')) renderSubjList(); });
+    root.addEventListener('change', function(e){ var t=e.target; if(t.type==='range' && t.getAttribute('data-k')){ if(__soon){ clearTimeout(__soon); __soon=0; } schedule(true); } if(t.tagName==='SELECT' && t.getAttribute('data-k')){ S[t.getAttribute('data-k')]=t.value; savePrefs(); schedule(true); } if(t.type==='color' && t.hasAttribute('data-subj')) renderSubjList(); });
   }
   function syncSegOnly(){ qa('[data-seg="colorMode"] button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-val')===S.colorMode); }); }
   function segSet(k, v){
@@ -27280,6 +27291,9 @@ function nbPromoShow(){
   function mix(hex, a){ var h=String(hex||'').replace('#',''); if(h.length===3) h=h.split('').map(function(c){ return c+c; }).join(''); var r=parseInt(h.substr(0,2),16)||0,g=parseInt(h.substr(2,2),16)||0,b=parseInt(h.substr(4,2),16)||0; var f=function(c){ return Math.round(255-(255-c)*a); }; return 'rgb('+f(r)+','+f(g)+','+f(b)+')'; }
   function colorOf(name){ return S.subjColors[name] || (PV.info && PV.info.subjSeen[name]) || '#8aa4c8'; }
   var __sch=0, __schLayout=false;
+  /* v94: أثناء سحب أي شريط تحكّم يُعاد البناء بعد توقف السحب لحظة (بدل إعادة البناء مع كل حركة) */
+  var __soon=0;
+  function scheduleSoon(){ if(__soon) clearTimeout(__soon); __soon=setTimeout(function(){ __soon=0; schedule(true); }, 260); }
   function schedule(layout){ if(layout) __schLayout=true; if(__sch) return; __sch=requestAnimationFrame(function(){ __sch=0; var l=__schLayout; __schLayout=false; applyAll(l||true); }); }
   function applyStyles(){
     var I=PV.info, doc=PV.doc;
@@ -27669,13 +27683,31 @@ function nbPromoShow(){
   }
   /* نصوص خلايا الجدول: لا تُقص ولا تلتف — تُصغَّر الخلية التي لا يتسع لها سطر واحد فقط (حتى 50%).
      يعمل بعد أي تكبير يختاره المستخدم، فيبقى التكبير لكن دون قص أو التفاف. */
+  /* v94: نسبة خط كل عنصر حسب نوعه (المادة / المدرّس / أيام الأسبوع / أرقام الحصص) من قسم «الخط» */
+  var __roleSets=null;
+  function roleK(el){
+    try{
+      var I=PV.info||{};
+      if(!__roleSets || __roleSets.info!==I){ __roleSets={info:I, subj:new Set(I.subjEls||[]), teach:new Set(I.teachEls||[])}; }
+      var days=((DB&&DB.settings&&DB.settings.days)||[]).map(function(x){ return String(x).trim(); });
+      var key=el.getAttribute && el.getAttribute('data-nbk'), base=el;
+      /* عناصر النسخة الثانية (القص) تُطابق أصلها بالمفتاح */
+      if(key && !__roleSets.subj.has(el) && !__roleSets.teach.has(el)){ var o=PV.doc.querySelector('.nbpv-sheet:not(.nbpv-clone) [data-nbk="'+key+'"]'); if(o) base=o; }
+      if(S.fSubj && S.fSubj!==100 && __roleSets.subj.has(base)) return S.fSubj/100;
+      if(S.fTeach && S.fTeach!==100 && __roleSets.teach.has(base)) return S.fTeach/100;
+      var tx=String(el.textContent||'').trim(), td=el.closest && el.closest('td,th');
+      if(S.fDay && S.fDay!==100 && (days.indexOf(tx)>=0 || tx==='اليوم' || (td && /day/i.test(td.className||'') && tx.length<14))) return S.fDay/100;
+      if(S.fPer && S.fPer!==100 && (/^(الحصة|حصة|ح\.?)?\s*[0-9٠-٩]{1,2}$/.test(tx) || (td && /period/i.test(td.className||'')))) return S.fPer/100;
+    }catch(e){}
+    return 1;
+  }
   function fitCellText(root){
     var win=PV.win, doc=PV.doc;
     var cells=[];
     Array.prototype.forEach.call(root.querySelectorAll('table td, table th'), function(td){
       if((td.rowSpan||1)>1 && (/day/i.test(td.className||'') || !td.querySelector('b,span,div'))) return;   /* خلايا الأيام العمودية تبقى كما هي، والحصص المدمجة تُعامل كبقية الخلايا */
       if(!td.offsetWidth || !td.offsetHeight) return;
-      var wm=win.getComputedStyle(td).writingMode; if(wm && wm.indexOf('vertical')===0) return;
+      var wm=win.getComputedStyle(td).writingMode; if(wm && (wm.indexOf('vertical')===0 || wm.indexOf('sideways')===0)) return;
       if(td.querySelector('table,img,svg,canvas,input,textarea')) return;
       var leaves=[];
       var hasTxt=Array.prototype.some.call(td.childNodes, function(n){ return n.nodeType===3 && n.textContent.trim(); });
@@ -27683,7 +27715,7 @@ function nbPromoShow(){
       else Array.prototype.forEach.call(td.querySelectorAll('*'), function(e){
         if(/^(BR|SCRIPT|STYLE)$/i.test(e.tagName)) return;
         var ownTxt=Array.prototype.some.call(e.childNodes, function(n){ return n.nodeType===3 && n.textContent.trim(); });
-        if(ownTxt && e.offsetWidth){ var w2=win.getComputedStyle(e).writingMode; if(!(w2 && w2.indexOf('vertical')===0)) leaves.push(e); }
+        if(ownTxt && e.offsetWidth){ var w2=win.getComputedStyle(e).writingMode; if(!(w2 && (w2.indexOf('vertical')===0 || w2.indexOf('sideways')===0)) && !(e.classList && e.classList.contains('vword'))) leaves.push(e); }
       });
       leaves=leaves.filter(function(l){ return !leaves.some(function(o){ return o!==l && o.contains(l); }); });
       if(leaves.length) cells.push({td:td, leaves:leaves});
@@ -27715,25 +27747,50 @@ function nbPromoShow(){
        ونسبة «خط الجدول» يختارها المستخدم تُطبَّق فوقه (100% = أنسب حجم، 170% = أكبر بـ70%…). */
     var U=Math.max(0.3, (S.fontT||100)/100);
     var UM=root.querySelector('.print-page.master-one') ? U : 1;   /* في «الجدول الكامل» نسبة المستخدم تُطبَّق هنا */
-    cells.forEach(function(c){ c.leaves.forEach(function(l){ l.__f0=(parseFloat(win.getComputedStyle(l).fontSize)||0)*UM; }); });
+    cells.forEach(function(c){ c.leaves.forEach(function(l){ l.__f0=(parseFloat(win.getComputedStyle(l).fontSize)||0)*UM*roleK(l); }); });
     var roomsOf=function(){
       K=kOf();
       return cells.map(function(c){ var m=measure(c); return m.need>0 ? (m.avail*0.97)/m.need : 9; });
     };
     var pct=function(arr){ var a=arr.slice().sort(function(x,y){ return x-y; }); if(!a.length) return 1; var i=a.length>=30?Math.floor(a.length*0.03):0; return a[i]; };
+    /* v92: النصوص العمودية (أسماء الأيام…) تتبع حجم خط الخلايا نفسه ولا تكبر عن خليتها
+       (في بعض أجهزة الأندرويد تُرسم عموديًا بطريقة بديلة فكانت تبقى كبيرة وتُقتطع وتصغّر الجدول كله) */
+    var verts=[];
+    if(!root.querySelector('.print-page.master-one')){
+      Array.prototype.forEach.call(root.querySelectorAll('table td, table th'), function(td){
+        if(!td.offsetWidth) return;
+        [td].concat(Array.prototype.slice.call(td.querySelectorAll('*'))).forEach(function(e){
+          if(!Array.prototype.some.call(e.childNodes, function(n){ return n.nodeType===3 && n.textContent.trim(); })) return;
+          var w3=win.getComputedStyle(e).writingMode;
+          if((e.classList && e.classList.contains('vword')) || (w3 && (w3.indexOf('vertical')===0 || w3.indexOf('sideways')===0))){ if(verts.indexOf(e)<0){ e.__f0v=(parseFloat(win.getComputedStyle(e).fontSize)||0)*roleK(e); verts.push(e); } }
+        });
+      });
+    }
+    var clampVerts=function(){
+      verts.forEach(function(v){
+        var td=v.closest('td,th'); if(!td) return;
+        var tr=td.getBoundingClientRect(), vr=v.getBoundingClientRect(); if(!vr.width||!vr.height) return;
+        var k=Math.min(1, (tr.height-4)/vr.height, (tr.width-2)/vr.width);
+        if(k<0.999){ var f=parseFloat(win.getComputedStyle(v).fontSize)||0; if(f) setI(v,'font-size',(f*k*0.98).toFixed(2)+'px'); }
+      });
+    };
     var paint=function(){
+      if(verts.length){ var Gu=0; cells.forEach(function(c){ if(c.G>Gu) Gu=c.G; }); if(Gu>0) verts.forEach(function(v){ if(v.__f0v) setI(v,'font-size',(v.__f0v*Math.min(1,Gu)).toFixed(2)+'px'); }); }
       cells.forEach(function(c){ c.leaves.forEach(function(l){ if(!l.__f0) return; setI(l,'font-size',(l.__f0*c.G).toFixed(2)+'px'); if(c.nw) setI(l,'white-space','nowrap'); else l.style.removeProperty('white-space'); }); });
       if(mpage){ try{ fitMasterPage(mpage); }catch(e){} }
     };
     /* ملاءمة أفقية متكررة بحجم موحّد T (≤ Tmax): كل الخلايا بالحجم نفسه، والخلايا النادرة الأطول تُصغَّر وحدها */
     var hfit=function(Tmax){
       var at=function(T){ cells.forEach(function(c){ c.G=T; c.nw=true; }); paint(); var R=roomsOf(); return {ok:pct(R)>=0.99, R:R}; };
-      var T=Tmax, r=at(T);
-      if(!r.ok){
-        var lo=Tmax*0.04, hi=Tmax, best=lo;
-        for(var it=0; it<9; it++){ var mid=(lo+hi)/2, rr=at(mid); if(rr.ok){ best=mid; lo=mid; } else hi=mid; }
-        T=best; r=at(T);
+      /* v94: تقدير مباشر بدل البحث الثنائي (عرض النص يتناسب مع حجم الخط) — قياسان أو ثلاثة بدل عشرة */
+      var T=Tmax, r=at(T), good=r.ok?T:0, goodR=r.ok?r:null;
+      for(var it=0; it<5; it++){
+        var f=pct(r.R), nT=Math.max(Tmax*0.04, Math.min(Tmax, T*f*0.985));
+        if(Math.abs(nT-T)<T*0.02) break;
+        T=nT; r=at(T); if(r.ok && T>good){ good=T; goodR=r; }
       }
+      for(var it3=0; it3<4 && !goodR; it3++){ T=Math.max(Tmax*0.04, T*0.9); r=at(T); if(r.ok){ good=T; goodR=r; } }
+      if(goodR && T!==good){ T=good; r=at(T); }
       /* الخلايا النادرة الأطول من البقية: تُصغَّر وحدها (وإن احتاجت أكثر من 40% تلتف على سطرين) */
       var any=false;
       cells.forEach(function(c, i){ if(r.R[i]<0.995){ var g=T*r.R[i]; if(g<T*0.6){ g=T*0.6; c.nw=false; } c.G=g; any=true; } });
@@ -27748,7 +27805,7 @@ function nbPromoShow(){
       /* v91: الصفحات التي تملأ ورقتها بنفسها (الجدول حسب اليوم، الشعب…): لا يُخفى أي صف تحت التذييل —
          يُصغَّر الخط بالتساوي حتى يتسع الجدول كله */
       var sh0=root.closest && root.closest('.nbpv-sheet');
-      if(!(sh0 && sh0.getAttribute('data-box')==='1')) return;
+      if(!(sh0 && sh0.getAttribute('data-box')==='1')){ clampVerts(); return; }
       var mt=mainTableOf(root); if(!mt) return;
       var over=function(){
         var t=mt.t, rows=Array.prototype.filter.call(t.rows, function(r){ return r.offsetHeight>0; }); if(!rows.length) return 0;
@@ -27758,12 +27815,13 @@ function nbPromoShow(){
         lim=Math.min(lim, sh0.getBoundingClientRect().bottom);
         return lb-lim;
       };
+      clampVerts();
       if(over()<=1) return;
       var G0=cells.map(function(c){ return c.G; });
       var setV=function(g){ cells.forEach(function(c,i){ c.G=G0[i]*g; }); paint(); };
-      var lo=0.25, hi=1, ok=0, best=1e9, bestG=1;
-      for(var it=0; it<9; it++){ var mid=(lo+hi)/2; setV(mid); var o=over(); if(o<best){ best=o; bestG=mid; } if(o<=1){ ok=mid; lo=mid; } else hi=mid; }
-      setV(ok||bestG);
+      var gv=1, H0=(mt.t.offsetHeight||1);
+      for(var it=0; it<6; it++){ var o=over(); if(o<=1) break; var H=mt.t.getBoundingClientRect().height||H0; gv=Math.max(0.2, gv*Math.min(0.97, (H-o)/H*0.99)); setV(gv); }
+      clampVerts();
       PV.fontCapped=true;
       return;
     }
@@ -27776,7 +27834,7 @@ function nbPromoShow(){
     Array.prototype.forEach.call(tb.querySelectorAll('*'), function(e){
       if(/^(BR|SCRIPT|STYLE|COL|COLGROUP)$/i.test(e.tagName) || e.__f0) return;
       if(!Array.prototype.some.call(e.childNodes, function(n){ return n.nodeType===3 && n.textContent.trim(); })) return;
-      var fs=(parseFloat(win.getComputedStyle(e).fontSize)||0)*UM; if(fs) others.push({e:e, fs:fs});
+      var fs=(parseFloat(win.getComputedStyle(e).fontSize)||0)*UM*roleK(e); if(fs) others.push({e:e, fs:fs});
     });
     if(UM!==1) others.forEach(function(x){ setI(x.e,'font-size',x.fs.toFixed(2)+'px'); });
     if(UM!==1) paint();
@@ -27788,9 +27846,9 @@ function nbPromoShow(){
     };
     var fitG=1;
     if(ratio()<0.97 || vOver()){
-      var lo=0.1, hi=1, ok=0.1;
-      for(var it=0; it<9; it++){ var mid=(lo+hi)/2; setG(mid); if(ratio()>=0.97 && !vOver()){ ok=mid; lo=mid; } else hi=mid; }
-      setG(ok); fitG=ok;
+      var g=1;
+      for(var it=0; it<6; it++){ var rr=ratio(), vo=vOver(); if(rr>=0.97 && !vo) break; g=Math.max(0.08, g*(rr<0.97?Math.min(0.97, rr*0.985):0.93)); setG(g); }
+      fitG=g;
     }
     var fitT=T1*fitG;
     /* «خط الجدول» فوق الحجم المناسب (100% = أنسب حجم يتسع للصفحة) */
@@ -27804,10 +27862,10 @@ function nbPromoShow(){
       paint();
       /* حدّ للضغط الرأسي حتى لا تتشوه الحروف عند التكبير الكبير */
       if(ratio()<0.75 || vOver()){
-        var G1=cells.map(function(c){ return c.G; }), lo2=Math.min(1,fitT/Math.max(0.0001,fin)), hi2=1, ok2=lo2;
+        var G1=cells.map(function(c){ return c.G; }), k2=1, kmin=Math.min(1,fitT/Math.max(0.0001,fin));
         var setS=function(k){ cells.forEach(function(c,i){ c.G=G1[i]*k; }); paint(); };
-        for(var it2=0; it2<7; it2++){ var m2=(lo2+hi2)/2; setS(m2); if(ratio()>=0.75 && !vOver()){ ok2=m2; lo2=m2; } else hi2=m2; }
-        setS(ok2); PV.fontCapped=true;
+        for(var it2=0; it2<6; it2++){ var r2=ratio(), v2=vOver(); if(r2>=0.75 && !v2) break; k2=Math.max(kmin, k2*(r2<0.75?Math.min(0.97,(r2/0.75)*0.985):0.93)); setS(k2); if(k2<=kmin) break; }
+        PV.fontCapped=true;
       }
     }
     boostPeriods(mpage);
@@ -27818,12 +27876,12 @@ function nbPromoShow(){
       if(!pg) return;
       var b=Array.prototype.find.call(pg.querySelectorAll('td.mp-slot b'), function(x){ return x.offsetWidth>0; }); if(!b) return;
       var bs=parseFloat(PV.win.getComputedStyle(b).fontSize)||0; if(!bs) return;
-      var tgt=Math.max(bs*1.05, 7);
+      var kP=(S.fPer||100)/100, tgt=Math.max(bs*1.05, 7)*kP;
       Array.prototype.forEach.call(pg.querySelectorAll('.mp-periodcell'), function(c){
         [c].concat(Array.prototype.slice.call(c.querySelectorAll('*'))).forEach(function(e){
           if(!Array.prototype.some.call(e.childNodes, function(n){ return n.nodeType===3 && n.textContent.trim(); })) return;
           var cur=parseFloat(PV.win.getComputedStyle(e).fontSize)||0;
-          if(cur<tgt){ setI(e,'font-size',tgt.toFixed(2)+'px'); setI(e,'font-weight','900'); }
+          if(cur<tgt || kP!==1){ setI(e,'font-size',tgt.toFixed(2)+'px'); setI(e,'font-weight','900'); }
         });
       });
       fitMasterPage(pg);
@@ -28672,7 +28730,7 @@ function nbPromoShow(){
   var Q={search:''};
   function injectUI(){
     var tabs=$('buildSubTabs'); if(!tabs || $('build-joint')) return;
-    var btn=document.createElement('button'); btn.type='button'; btn.className='demo-mode-btn'; btn.setAttribute('data-build','joint'); btn.innerHTML='🔗 دمج الشعب';
+    var btn=document.createElement('button'); btn.type='button'; btn.className='demo-mode-btn'; btn.setAttribute('data-build','joint'); btn.innerHTML='🔗 دمج الشعب والمراحل';
     var genBtn=tabs.querySelector('[data-build="gen"]'); if(genBtn) tabs.insertBefore(btn, genBtn); else tabs.appendChild(btn);
     var gen=$('build-gen'); if(!gen) return;
     var pane=document.createElement('div'); pane.className='build-pane'; pane.id='build-joint';
@@ -28718,6 +28776,14 @@ function nbPromoShow(){
       '#build-joint .nbj-cnt button{width:30px;height:30px;border-radius:9px;border:1.5px solid var(--line,#ddd);background:var(--input-bg,#fff);font-weight:900;font-size:16px;cursor:pointer;color:inherit}'+
       '#build-joint .nbj-cnt b{min-width:26px;text-align:center;font-size:15px}'+
       '#build-joint .nbj-err{color:var(--danger,#b23b3b);font-weight:900;font-size:12px;margin-top:4px}'+
+      '#build-joint .nbj-secs2{flex-direction:column;gap:8px}'+
+      '#build-joint .nbj-stgrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}'+
+      '#build-joint .nbj-stgrow .nbj-stg{min-width:92px;text-align:center}'+
+      '#build-joint .nbj-subj .nbj-stg{margin-top:2px}'+
+      '#build-joint .nbj-gn{position:absolute;top:-7px;right:-7px;width:19px;height:19px;border-radius:50%;background:#14213d;color:#fff;font-style:normal;font-size:11px;display:grid;place-items:center}'+
+      '#build-joint .nbj-grp{padding:4px 0;border-bottom:1px dashed var(--line,#dde0e8)}#build-joint .nbj-grp:last-of-type{border-bottom:0}'+
+      '#build-joint .nbj-more{margin-top:6px;border:1.5px dashed #1f9d5c;background:transparent;color:#1f9d5c;border-radius:10px;padding:6px 10px;font:inherit;font-weight:900;font-size:12.5px;cursor:pointer}'+
+      '#build-joint .nbj-more.on{background:#1f9d5c;color:#fff}'+
       '#build-joint .nbj-empty{text-align:center;padding:26px 12px;opacity:.8;font-weight:800;line-height:2}'+
       '#build-joint .nbj-off{opacity:.5;pointer-events:none;filter:grayscale(.35)}'+
       '@media (max-width:760px){#build-joint .nbj-tbl thead{display:none}#build-joint .nbj-tbl,#build-joint .nbj-tbl tbody,#build-joint .nbj-tbl tr,#build-joint .nbj-tbl td{display:block;width:100%}'+
@@ -28740,37 +28806,44 @@ function nbPromoShow(){
     };
     tabs.addEventListener('click', function(e){ var b=e.target.closest && e.target.closest('[data-build="joint"]'); if(b){ e.preventDefault(); e.stopImmediatePropagation(); setBuildSubTab('joint'); } }, true);
   }
-  /* الصفوف المؤهلة: مدرّس + مادة + مرحلة يدرّسها لشعبتين أو أكثر من المرحلة نفسها */
+  /* v92 — الصفوف المؤهلة: مدرّس + مادة يدرّسها لشعبتين أو أكثر — من المرحلة نفسها أو من مراحل مختلفة
+     (مثل الرابع العلمي والخامس العلمي، أو السادس الأدبي والسادس العلمي). في الصف الواحد يمكن أكثر من دمج. */
+  var GCOL=['#1f9d5c','#2563eb','#9333ea','#ea580c','#0891b2','#be185d'];
   function eligibleRows(){
     var rows={}, order=[];
     var cls=allClasses();
+    var stIdx={}; (DB.stages||[]).forEach(function(s,i){ stIdx[s.id]=i; });
     (DB.assignments||[]).forEach(function(a){
       if(!a.teacherId || !(parseInt(a.periodsPerWeek,10)>0)) return;
       var c=cls.find(function(x){ return x.stageId===a.stageId && x.sectionId===a.sectionId; }); if(!c) return;
-      var k=a.teacherId+'|'+a.subjectId+'|'+a.stageId;
-      if(!rows[k]){ rows[k]={key:k, teacherId:a.teacherId, subjectId:a.subjectId, stageId:a.stageId, secs:[]}; order.push(k); }
-      if(!rows[k].secs.some(function(s){ return s.key===c.key; })) rows[k].secs.push({key:c.key, label:c.label, name:(c.label.split('/').pop()||'').trim(), periods:parseInt(a.periodsPerWeek,10)||0});
+      var k=a.teacherId+'|'+a.subjectId;
+      if(!rows[k]){ rows[k]={key:k, teacherId:a.teacherId, subjectId:a.subjectId, secs:[]}; order.push(k); }
+      if(!rows[k].secs.some(function(s){ return s.key===c.key; })){
+        var st=(DB.stages||[]).find(function(x){ return x.id===c.stageId; })||{};
+        var si=(st.sections||[]).findIndex(function(x){ return x.id===c.sectionId; });
+        rows[k].secs.push({key:c.key, label:c.label, stageId:c.stageId, stageName:st.name||'', name:(c.label.split('/').pop()||'').trim(), periods:parseInt(a.periodsPerWeek,10)||0, ord:(stIdx[c.stageId]||0)*100+(si<0?0:si)});
+      }
     });
-    var stIdx={}; (DB.stages||[]).forEach(function(s,i){ stIdx[s.id]=i; });
     var out=order.map(function(k){ return rows[k]; }).filter(function(r){ return r.secs.length>=2; });
     out.forEach(function(r){
       r.t=(DB.teachers||[]).find(function(x){ return x.id===r.teacherId; })||{};
       r.s=(DB.subjects||[]).find(function(x){ return x.id===r.subjectId; })||{};
-      r.stage=(DB.stages||[]).find(function(x){ return x.id===r.stageId; })||{};
-      var secOrder={}; (r.stage.sections||[]).forEach(function(s,i){ secOrder[r.stageId+'__'+s.id]=i; });
-      r.secs.sort(function(a,b){ return (secOrder[a.key]||0)-(secOrder[b.key]||0); });
-      r.group=jl().find(function(g){ return g.teacherId===r.teacherId && g.subjectId===r.subjectId && (g.stageId===r.stageId || (g.classKeys||[]).some(function(k){ return r.secs.some(function(s){ return s.key===k; }); })); })||null;
+      r.secs.sort(function(a,b){ return a.ord-b.ord; });
+      r.stages=[]; r.secs.forEach(function(x){ if(r.stages.indexOf(x.stageName)<0) r.stages.push(x.stageName); });
+      r.groups=jl().filter(function(g){ return g.teacherId===r.teacherId && g.subjectId===r.subjectId && (g.classKeys||[]).some(function(k){ return r.secs.some(function(s){ return s.key===k; }); }); });
+      r.group=r.groups[0]||null;
     });
-    out.sort(function(a,b){ var na=tName(a.t), nb=tName(b.t); return na.localeCompare(nb,'ar') || (stIdx[a.stageId]||0)-(stIdx[b.stageId]||0); });
+    out.sort(function(a,b){ var na=tName(a.t), nb=tName(b.t); return na.localeCompare(nb,'ar') || (a.secs[0].ord-b.secs[0].ord); });
     return out;
   }
-  var pending={};   /* اختيار شعبة واحدة مؤقتًا قبل اكتمال الدمج */
+  var pending={};   /* اختيار مؤقت (شعبة واحدة) قبل اكتمال الدمج */
+  var newMode={};   /* «➕ دمج آخر»: الاختيار التالي يبدأ دمجًا جديدًا في الصف نفسه */
   function render(){
     var p=$('build-joint'); if(!p) return;
     var on=enabled();
     p.innerHTML=
-      '<div class="card"><div class="nbj-head"><div class="nbj-ico">🔗</div><div class="nbj-ttl"><h2>دمج الشعب في قاعة واحدة</h2>'+
-      '<div class="nbj-note">للمدرّس الذي يدرّس <b>المادة نفسها</b> لشعبتين أو أكثر من <b>المرحلة نفسها</b> فقط: يأخذ الشعب معًا في قاعة واحدة وفي الوقت نفسه. اضغط أيقونات الشعب لتصبح <b style="color:#1f9d5c">خضراء</b>، ثم «⚡ توليد تلقائي».</div></div>'+
+      '<div class="card"><div class="nbj-head"><div class="nbj-ico">🔗</div><div class="nbj-ttl"><h2>دمج الشعب والمراحل في قاعة واحدة</h2>'+
+      '<div class="nbj-note">للمدرّس الذي يدرّس <b>المادة نفسها</b> لشعبتين أو أكثر — <b>من المرحلة نفسها أو من مراحل مختلفة</b> (مثل الرابع العلمي + الخامس العلمي، أو السادس الأدبي أ + السادس العلمي ب): يأخذها معًا في قاعة واحدة وفي الوقت نفسه. اضغط أيقونات الشعب لتصبح ملوّنة، ثم «⚡ توليد تلقائي».</div></div>'+
       '<span class="nbj-seg"><button type="button" data-jact="on" class="'+(on?'on':'')+'">مفعّل</button><button type="button" data-jact="off" class="'+(on?'':'on')+'">معطّل</button></span></div>'+
       (on?'':'<div class="nbj-note" style="margin-top:8px">الميزة معطّلة: التوليد يعمل كما هو تمامًا دون أي دمج.</div>')+'</div>'+
       '<div class="card'+(on?'':' nbj-off')+'" id="nbjListCard"></div>';
@@ -28780,30 +28853,49 @@ function nbPromoShow(){
     var box=$('nbjListCard'); if(!box) return;
     var V=validate(DB), errBy={}; V.errors.forEach(function(x){ errBy[x.g.id]=x.err; });
     var rows=eligibleRows(), q=(Q.search||'').trim();
-    var active=rows.filter(function(r){ return r.group; }).length;
-    var shown=q?rows.filter(function(r){ return (tName(r.t)+' '+(r.s.name||'')+' '+(r.stage.name||'')).indexOf(q)>=0; }):rows;
+    var active=jl().length;
+    var shown=q?rows.filter(function(r){ return (tName(r.t)+' '+(r.s.name||'')+' '+r.stages.join(' ')).indexOf(q)>=0; }):rows;
     var html='<div class="nbj-bar"><input class="nbj-search" type="search" placeholder="🔎 بحث باسم المدرّس أو المادة أو الصف" value="'+E(Q.search||'')+'">'+
       '<span class="nbj-sum"><span class="nbj-badge">👨‍🏫 '+rows.length+' إمكانية دمج</span><span class="nbj-badge g">🔗 '+active+' دمج فعّال</span></span></div>';
     if(!rows.length){
-      html+='<div class="nbj-empty">لا يوجد مدرّس يدرّس مادة واحدة لشعبتين أو أكثر من المرحلة نفسها.<br><span class="nbj-note">أسند المادة للمدرّس نفسه في أكثر من شعبة من «🧩 توزيع النصاب» لتظهر هنا.</span></div>';
+      html+='<div class="nbj-empty">لا يوجد مدرّس يدرّس مادة واحدة لشعبتين أو أكثر.<br><span class="nbj-note">أسند المادة للمدرّس نفسه في أكثر من شعبة (من المرحلة نفسها أو من مراحل مختلفة) من «🧩 توزيع النصاب» لتظهر هنا.</span></div>';
       box.innerHTML=html; return;
     }
-    html+='<table class="nbj-tbl"><thead><tr><th>المدرّس</th><th>المادة والصف</th><th>الشعب — اضغط للدمج</th><th>الحالة</th></tr></thead><tbody>';
+    html+='<table class="nbj-tbl"><thead><tr><th>المدرّس</th><th>المادة والصفوف</th><th>الشعب — اضغط للدمج</th><th>الحالة</th></tr></thead><tbody>';
     shown.forEach(function(r){
-      var sel={}; if(r.group) (r.group.classKeys||[]).forEach(function(k){ sel[k]=1; }); else if(pending[r.key]) sel[pending[r.key]]=1;
-      var nSel=Object.keys(sel).filter(function(k){ return r.secs.some(function(s){ return s.key===k; }); }).length;
-      var minP=r.group?Math.min.apply(null, r.secs.filter(function(s){ return sel[s.key]; }).map(function(s){ return s.periods; })):0;
-      var err=r.group&&errBy[r.group.id];
+      var gi={}; r.groups.forEach(function(g, i){ (g.classKeys||[]).forEach(function(k){ gi[k]=i; }); });
+      var pend=pending[r.key];
       var ini=((tName(r.t)||'؟').trim().replace(/^(الأستاذ|الاستاذ|الست|ست|أ\.|م\.|مدرّس|مدرس|معلم|مدرسة|معلمة|المدرس|المعلم)\s+/,'').replace(/^ال/,'').charAt(0))||'؟';
-      html+='<tr data-row="'+E(r.key)+'" class="'+(r.group?'on':'')+(err?' bad':'')+'">'+
-        '<td><div class="nbj-t"><span class="nbj-av">'+E(ini)+'</span><span><b>'+E(tName(r.t))+'</b><small>'+r.secs.length+' شعب في هذه المادة</small></span></div></td>'+
-        '<td><span class="nbj-subj"><b>'+E(r.s.name||'')+'</b><span class="nbj-stg">'+E(r.stage.name||'')+'</span></span></td>'+
-        '<td><div class="nbj-secs">'+r.secs.map(function(s){ return '<button type="button" class="nbj-sec'+(sel[s.key]?' on':'')+'" data-jsec="'+E(s.key)+'" title="'+E(s.label)+' — '+s.periods+' حصة">'+E(s.name)+'<small>'+s.periods+' ح</small></button>'; }).join('')+'</div></td>'+
-        '<td>'+(r.group?
-          ('<div class="nbj-st ok">🔗 مدمجة ('+nSel+' شعب)</div><div class="nbj-cnt"><button type="button" data-jcnt="-1" title="أقل">−</button><b>'+r.group.count+'</b><button type="button" data-jcnt="1" title="أكثر">+</button><span class="nbj-note">من '+minP+' ح/أسبوع</span></div>'+(err?'<div class="nbj-err">⚠️ '+E(err)+'</div>':''))
-          :(nSel===1?'<div class="nbj-st wait">اختر شعبة أخرى…</div>':'<div class="nbj-st wait">غير مدمجة</div>'))+'</td></tr>';
+      var bad=r.groups.some(function(g){ return errBy[g.id]; });
+      /* أزرار الشعب مجمّعة حسب المرحلة */
+      var secHtml='', lastSt=null;
+      r.secs.forEach(function(s){
+        if(s.stageName!==lastSt){ secHtml+=(lastSt===null?'':'</div>')+'<div class="nbj-stgrow"><span class="nbj-stg">'+E(s.stageName)+'</span>'; lastSt=s.stageName; }
+        var g=gi[s.key], col=(g!=null)?GCOL[g%GCOL.length]:null, isP=(pend===s.key);
+        secHtml+='<button type="button" class="nbj-sec'+((g!=null||isP)?' on':'')+'" data-jsec="'+E(s.key)+'" title="'+E(s.label)+' — '+s.periods+' حصة"'+(col?' style="background:'+col+';border-color:'+col+'"':'')+'>'+E(s.name)+(g!=null&&r.groups.length>1?'<i class="nbj-gn">'+(g+1)+'</i>':'')+'<small>'+s.periods+' ح</small></button>';
+      });
+      secHtml+='</div>';
+      var st='';
+      if(r.groups.length){
+        st=r.groups.map(function(g, i){
+          var mem=r.secs.filter(function(s){ return (g.classKeys||[]).indexOf(s.key)>=0; });
+          var minP=mem.length?Math.min.apply(null, mem.map(function(s){ return s.periods; })):0;
+          var cross=mem.some(function(s){ return s.stageId!==mem[0].stageId; });
+          return '<div class="nbj-grp" data-jg="'+E(g.id)+'"><div class="nbj-st ok" style="color:'+GCOL[i%GCOL.length]+'">🔗'+(r.groups.length>1?(i+1):'')+' مدمجة ('+mem.length+' شعب'+(cross?' من مراحل مختلفة':'')+')</div>'+
+            '<div class="nbj-cnt"><button type="button" data-jcnt="-1" title="أقل">−</button><b>'+g.count+'</b><button type="button" data-jcnt="1" title="أكثر">+</button><span class="nbj-note">من '+minP+' ح/أسبوع</span></div>'+
+            (errBy[g.id]?'<div class="nbj-err">⚠️ '+E(errBy[g.id])+'</div>':'')+'</div>';
+        }).join('');
+        var free=r.secs.filter(function(s){ return gi[s.key]==null; }).length;
+        if(free>=2) st+='<button type="button" class="nbj-more'+(newMode[r.key]?' on':'')+'" data-jnew="1">➕ دمج آخر</button>';
+        if(pend) st+='<div class="nbj-st wait">اختر شعبة أخرى للدمج الجديد…</div>';
+      } else st=(pend?'<div class="nbj-st wait">اختر شعبة أخرى…</div>':'<div class="nbj-st wait">غير مدمجة</div>');
+      html+='<tr data-row="'+E(r.key)+'" class="'+(r.groups.length?'on':'')+(bad?' bad':'')+'">'+
+        '<td><div class="nbj-t"><span class="nbj-av">'+E(ini)+'</span><span><b>'+E(tName(r.t))+'</b><small>'+r.secs.length+' شعب'+(r.stages.length>1?' في '+r.stages.length+' مراحل':'')+'</small></span></div></td>'+
+        '<td><span class="nbj-subj"><b>'+E(r.s.name||'')+'</b>'+r.stages.map(function(x){ return '<span class="nbj-stg">'+E(x)+'</span>'; }).join('')+'</span></td>'+
+        '<td><div class="nbj-secs nbj-secs2">'+secHtml+'</div></td>'+
+        '<td>'+st+'</td></tr>';
     });
-    html+='</tbody></table><div class="nbj-note" style="margin-top:6px">💡 العدد بجانب «مدمجة» = الحصص المدمجة أسبوعيًا (الافتراضي كل حصص المادة). بعد أي تغيير اضغط «⚡ توليد تلقائي».</div>';
+    html+='</tbody></table><div class="nbj-note" style="margin-top:6px">💡 العدد بجانب «مدمجة» = الحصص المدمجة أسبوعيًا (الافتراضي أقل نصاب بين الشعب المدمجة). للضغط على شعبة مدمجة: تُخرج من الدمج. «➕ دمج آخر» لعمل دمج ثانٍ للمدرّس نفسه (مثل أ+ب في صف، وج+د في صف آخر). بعد أي تغيير اضغط «⚡ توليد تلقائي».</div>';
     box.innerHTML=html;
   }
   function rowByKey(k){ return eligibleRows().find(function(r){ return r.key===k; }); }
@@ -28812,31 +28904,44 @@ function nbPromoShow(){
     if(a){ var v=a.getAttribute('data-jact'); DB.settings.jointEnabled=(v==='on'); try{ saveDB(); }catch(_){} T(v==='on'?'تم تفعيل دمج الشعب':'تم تعطيل دمج الشعب — التوليد يعمل كما كان'); render(); return; }
     var tr=t.closest('tr[data-row]'); if(!tr) return;
     var r=rowByKey(tr.getAttribute('data-row')); if(!r) return;
+    var minOf=function(keys){ var m=r.secs.filter(function(s){ return keys.indexOf(s.key)>=0; }).map(function(s){ return s.periods; }); return m.length?Math.min.apply(null,m):0; };
+    if(t.closest('[data-jnew]')){ newMode[r.key]=!newMode[r.key]; delete pending[r.key]; renderRows(); return; }
     var sb=t.closest('[data-jsec]');
     if(sb){
       var key=sb.getAttribute('data-jsec');
-      var sel=r.group?(r.group.classKeys||[]).slice():(pending[r.key]?[pending[r.key]]:[]);
-      var i=sel.indexOf(key); if(i>=0) sel.splice(i,1); else sel.push(key);
-      sel=sel.filter(function(k){ return r.secs.some(function(s){ return s.key===k; }); });
-      /* لا تدخل الشعبة نفسها في دمجين لنفس المادة */
-      if(i<0 && jl().some(function(g){ return g!==r.group && g.subjectId===r.subjectId && (g.classKeys||[]).indexOf(key)>=0; })){ T('هذه الشعبة مدمجة مسبقًا في هذه المادة','err'); return; }
-      if(sel.length>=2){
-        var minP=Math.min.apply(null, r.secs.filter(function(s){ return sel.indexOf(s.key)>=0; }).map(function(s){ return s.periods; }));
-        if(r.group){ r.group.classKeys=sel; r.group.count=Math.min(r.group.count||minP, minP); }
-        else jl().push({id:'jl'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), stageId:r.stageId, subjectId:r.subjectId, teacherId:r.teacherId, classKeys:sel, count:minP});
+      var g0=r.groups.find(function(g){ return (g.classKeys||[]).indexOf(key)>=0; });
+      if(g0){
+        /* إخراج الشعبة من دمجها */
+        g0.classKeys=(g0.classKeys||[]).filter(function(k){ return k!==key; });
+        if(g0.classKeys.length<2){ DB.jointLessons=jl().filter(function(g){ return g!==g0; }); }
+        else g0.count=Math.min(g0.count||1, minOf(g0.classKeys));
+      } else if(pending[r.key]===key){
         delete pending[r.key];
-        if(!enabled()){ DB.settings.jointEnabled=true; }
       } else {
-        if(r.group) DB.jointLessons=jl().filter(function(g){ return g!==r.group; });
-        if(sel.length===1) pending[r.key]=sel[0]; else delete pending[r.key];
+        /* لا تدخل الشعبة نفسها في دمجين لنفس المادة (مع مدرّس آخر) */
+        if(jl().some(function(g){ return g.subjectId===r.subjectId && (g.classKeys||[]).indexOf(key)>=0; })){ T('هذه الشعبة مدمجة مسبقًا في هذه المادة','err'); return; }
+        var target=(!newMode[r.key] && !pending[r.key] && r.groups.length)?r.groups[r.groups.length-1]:null;
+        if(target){
+          target.classKeys=(target.classKeys||[]).concat([key]);
+          target.count=Math.min(target.count||minOf(target.classKeys), minOf(target.classKeys));
+        } else if(pending[r.key]){
+          var keys=[pending[r.key], key], st0=(r.secs.find(function(s){ return s.key===keys[0]; })||{}).stageId;
+          jl().push({id:'jl'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), stageId:st0, subjectId:r.subjectId, teacherId:r.teacherId, classKeys:keys, count:minOf(keys)});
+          delete pending[r.key]; delete newMode[r.key];
+          if(!enabled()){ DB.settings.jointEnabled=true; }
+        } else {
+          pending[r.key]=key;
+        }
       }
       try{ saveDB(); }catch(_){}
       renderRows(); return;
     }
     var c=t.closest('[data-jcnt]');
-    if(c && r.group){
-      var mp=Math.min.apply(null, r.secs.filter(function(s){ return (r.group.classKeys||[]).indexOf(s.key)>=0; }).map(function(s){ return s.periods; }));
-      r.group.count=Math.max(1, Math.min(mp, (r.group.count||mp)+parseInt(c.getAttribute('data-jcnt'),10)));
+    if(c){
+      var gEl=c.closest('[data-jg]'), g=gEl && jl().find(function(x){ return x.id===gEl.getAttribute('data-jg'); });
+      if(!g) return;
+      var mp=minOf(g.classKeys||[]);
+      g.count=Math.max(1, Math.min(mp, (g.count||mp)+parseInt(c.getAttribute('data-jcnt'),10)));
       try{ saveDB(); }catch(_){}
       renderRows(); return;
     }
@@ -31170,6 +31275,36 @@ function nbPromoShow(){
 })();
 
 
+/* v93 — مفتاح «التوليد مع الدمج»: تشغيل = توليد مع الدمج، إطفاء = توليد عادي (الدمجات المحفوظة تبقى ولا تُحذف) */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function groups(){ try{ return (DB.jointLessons||[]).filter(function(g){ return g && !g.off && (g.classKeys||[]).length>=2; }).length; }catch(e){ return 0; } }
+  function sync(){
+    var box=el('genJointTog'), cb=el('optGenJoint'), sub=el('gjtSub'); if(!box||!cb) return;
+    var n=groups(), on=!!(DB.settings && DB.settings.jointEnabled);
+    cb.checked=on && n>0;
+    box.classList.toggle('on', cb.checked); box.classList.toggle('none', !n);
+    if(sub) sub.textContent = !n ? 'لا يوجد دمج بعد — اضغط «إعداد الدمج» لاختيار الشعب أو المراحل المدمجة'
+      : (cb.checked ? ('مفعّل: '+n+' دمج — تُوضع الشعب المدمجة في الوقت نفسه') : ('مطفأ: توليد عادي بلا دمج ('+n+' دمج محفوظ لا يُحذف)'));
+  }
+  window.nbSyncJointTog=sync;
+  function bind(){
+    var cb=el('optGenJoint'), go=el('gjtGo'); if(!cb) return;
+    cb.addEventListener('change', function(){
+      if(!groups()){ cb.checked=false; sync(); try{ toast('لا يوجد دمج بعد — اختر الشعب المدمجة من «إعداد الدمج»','err'); }catch(e){} return; }
+      DB.settings.jointEnabled=cb.checked; try{ saveDB(); }catch(e){}
+      sync();
+      try{ toast(cb.checked?'🔗 التوليد سيكون مع الدمج':'التوليد سيكون عاديًا بلا دمج','ok'); }catch(e){}
+    });
+    if(go) go.addEventListener('click', function(){ try{ setBuildSubTab('joint'); window.scrollTo(0,0); }catch(e){} });
+    /* مزامنة عند فتح «إنشاء الجدول» أو تغيير الدمج من تبويبه */
+    document.addEventListener('click', function(e){ var t=e.target; if(t && t.closest && t.closest('#view-build, #tabs, #nbLauncher')) setTimeout(sync, 80); }, true);
+    try{ var pg=el('build-gen'); if(pg) new MutationObserver(function(){ if(pg.classList.contains('active')) sync(); }).observe(pg,{attributes:true,attributeFilter:['class']}); }catch(e){}
+    sync();
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bind); else setTimeout(bind, 0);
+})();
+
 /* v87 — أقسام «المراحل والشعب» و«توزيع النصاب» وزر تبديل طريقة العرض */
 
 (function(){
@@ -32291,6 +32426,26 @@ html:not(.nb-act-on) .nb-act-only{display:none !important}
 }
 </style>
 
+<style id="nb-gjt">
+/* v93 — مفتاح «التوليد مع الدمج» في «نمط التوزيع» */
+.gen-joint-tog{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:16px;border:1.5px solid var(--line,#d6dcec);background:var(--paper-2,#fff);transition:border-color .15s, background .15s}
+.gen-joint-tog.on{border-color:#1f9d5c;background:linear-gradient(90deg,rgba(31,157,92,.07),rgba(31,157,92,.14))}
+.gen-joint-tog .gjt-row{flex:1 1 240px;display:flex;align-items:center;gap:10px;cursor:pointer;margin:0;min-width:0}
+.gen-joint-tog .gjt-ic{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;font-size:19px;background:linear-gradient(160deg,#182a5f,#0c152e);box-shadow:inset 0 0 0 1.5px rgba(201,162,39,.6)}
+.gen-joint-tog .gjt-tx{flex:1;min-width:0}
+.gen-joint-tog .gjt-tx b{display:block;font-size:14.5px;font-weight:900}
+.gen-joint-tog .gjt-tx small{display:block;font-size:12px;font-weight:700;opacity:.75;line-height:1.6}
+.gen-joint-tog .gjt-sw{position:relative;flex:none;width:52px;height:30px}
+.gen-joint-tog .gjt-sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:2}
+.gen-joint-tog .gjt-sw i{position:absolute;inset:0;border-radius:999px;background:#c7cedd;transition:background .18s}
+.gen-joint-tog .gjt-sw i::after{content:"";position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .18s}
+.gen-joint-tog .gjt-sw input:checked + i{background:#1f9d5c}
+.gen-joint-tog .gjt-sw input:checked + i::after{transform:translateX(-22px)}
+.gen-joint-tog .gjt-go{flex:none;border:1.5px solid var(--line,#d6dcec);background:transparent;color:inherit;border-radius:11px;padding:7px 11px;font:inherit;font-weight:900;font-size:12.5px;cursor:pointer}
+.gen-joint-tog.none .gjt-sw{opacity:.45}
+html[data-theme="night"] .gen-joint-tog{background:rgba(14,26,51,.8);border-color:rgba(125,239,255,.2)}
+html[data-theme="night"] .gen-joint-tog.on{border-color:#34c77b;background:rgba(31,157,92,.16)}
+</style>
 <style id="nb-viewsw">
 /* v87 — «المراحل والشعب» و«توزيع النصاب» قسمان مستقلان: يُخفيان من شريط «إنشاء الجدول» الفرعي */
 #buildSubTabs [data-build="stages"],#buildSubTabs [data-build="assign"]{display:none!important}
