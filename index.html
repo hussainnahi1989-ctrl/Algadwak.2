@@ -27726,7 +27726,8 @@ function nbPromoShow(){
     (function(){
       var I0=PV.info||{}, sS=new Set(I0.subjEls||[]), tS=new Set(I0.teachEls||[]);
       var baseOf=function(l){ var k=l.getAttribute && l.getAttribute('data-nbk'); if(k && !sS.has(l) && !tS.has(l)){ var o=PV.doc.querySelector('.nbpv-sheet:not(.nbpv-clone) [data-nbk="'+k+'"]'); if(o) return o; } return l; };
-      var roleOf=function(td, l){ if(td.tagName==='TH') return 'th'; var b=baseOf(l); if(sS.has(b)) return 'subj'; if(tS.has(b)) return 'teach'; return 'o'; };
+      var dayNames=((DB&&DB.settings&&DB.settings.days)||[]).map(function(x){ return String(x).trim(); });
+      var roleOf=function(td, l){ if(td.tagName==='TH'){ var tx=String(l.textContent||'').trim(); return (tx.length<=3 || tx==='اليوم' || dayNames.indexOf(tx)>=0 || /^(الحصة|حصة)?\s*[0-9٠-٩]{1,2}$/.test(tx)) ? 'thx' : 'th'; } var b=baseOf(l); if(sS.has(b)) return 'subj'; if(tS.has(b)) return 'teach'; return 'o'; };
       var units=[];
       cells.forEach(function(c){
         var lines=[];
@@ -27907,6 +27908,10 @@ function nbPromoShow(){
       var b=Array.prototype.find.call(pg.querySelectorAll('td.mp-slot b'), function(x){ return x.offsetWidth>0; }); if(!b) return;
       var bs=parseFloat(PV.win.getComputedStyle(b).fontSize)||0; if(!bs) return;
       var kP=(S.fPer||100)/100, tgt=Math.max(bs*1.05, 7)*kP;
+      /* لا يكبر رقم الحصة عن ارتفاع صفّه (كان رقم الحصة الكبير يطيل الصفوف فيُضغط الجدول كله في الورقة الأولى) */
+      var rhs=Array.prototype.map.call(pg.querySelectorAll('td.mp-slot'), function(x){ return x.offsetHeight; }).filter(function(h){ return h>0; }).sort(function(a,b){ return a-b; });
+      var rowH=rhs.length?rhs[rhs.length>>1]:0;
+      if(rowH) tgt=Math.min(tgt, Math.max(7, rowH*0.78));
       Array.prototype.forEach.call(pg.querySelectorAll('.mp-periodcell'), function(c){
         [c].concat(Array.prototype.slice.call(c.querySelectorAll('*'))).forEach(function(e){
           if(!Array.prototype.some.call(e.childNodes, function(n){ return n.nodeType===3 && n.textContent.trim(); })) return;
