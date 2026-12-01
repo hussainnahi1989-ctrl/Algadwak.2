@@ -28375,6 +28375,16 @@ function nbPromoShow(){
       try{ NibrasAndroid.printInChrome(h2); }catch(e){ T('تعذّرت الطباعة','err'); }
       return;
     }
+    /* v97: تطبيقات الويندوز (Electron / WebView2 …) قد تطبع إطار المعاينة الداخلي فارغًا (الجدول بلا نصوص).
+       فيها تُفتح الورقة في نافذة طباعة مستقلة — الطريقة نفسها التي تعمل بها طباعة البرنامج الأصلية — بنسخة طبق الأصل من المعاينة */
+    var UA=navigator.userAgent||'';
+    var wrapped=/Electron/i.test(UA) || !!(window.chrome && window.chrome.webview) || !!window.__TAURI__ || (/Windows/i.test(UA) && /\bwv\b|WebView/i.test(UA));
+    if(wrapped){
+      var htmlW=cleanForOutput(function(restore){ var h='<!DOCTYPE html>'+PV.doc.documentElement.outerHTML; restore(); return h; });
+      var hW=htmlW.replace(/<script[\s\S]*?<\/script>/gi,'').replace('</body>','<script>window.addEventListener("load",function(){var go=function(){setTimeout(function(){try{window.print();}catch(e){}},350);};try{(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go,go);}catch(e){go();}});window.addEventListener("afterprint",function(){setTimeout(function(){try{window.close();}catch(e){}},400);});<\/script></body>');
+      var nw=null; try{ nw=window.open('', '_blank'); }catch(e){ nw=null; }
+      if(nw && nw.document){ try{ nw.document.open(); nw.document.write(hW); nw.document.close(); return; }catch(e){ try{ nw.close(); }catch(_){} } }
+    }
     var w=PV.win;
     cleanForOutput(function(restore){
       var ok=false, mark=function(){ ok=true; };
