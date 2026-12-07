@@ -8137,10 +8137,12 @@ async function shareTeacherSchedule(teacherId){
     if(a.href.indexOf('blob:')!==0 && a.href.indexOf('data:')!==0) return;
     e.preventDefault(); e.stopPropagation();
     var name = a.getAttribute('download') || 'download';
-    if(a.href.indexOf('data:')===0){ NibrasAndroid.saveFile(name, '', a.href); return; }
+    /* v98: نوع الملف يُمرَّر دائمًا (كان فارغًا أحيانًا فيُسجَّل الملف بلا نوع ولا يفتحه عارض PDF) */
+    var mimeOf = function(t){ if(t) return t; var m=/\.([a-z0-9]+)$/i.exec(name); var e=m?m[1].toLowerCase():''; return ({pdf:'application/pdf', xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls:'application/vnd.ms-excel', csv:'text/csv', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', json:'application/json', txt:'text/plain', html:'text/html', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})[e]||''; };
+    if(a.href.indexOf('data:')===0){ var dm=/^data:([^;,]+)/.exec(a.href); NibrasAndroid.saveFile(name, mimeOf(dm&&dm[1]!=='application/octet-stream'?dm[1]:''), a.href); return; }
     fetch(a.href).then(function(r){ return r.blob(); }).then(function(b){
       var rd = new FileReader();
-      rd.onload = function(){ NibrasAndroid.saveFile(name, b.type||'', rd.result); };
+      rd.onload = function(){ NibrasAndroid.saveFile(name, mimeOf(b.type&&b.type!=='application/octet-stream'?b.type:''), rd.result); };
       rd.readAsDataURL(b);
     }).catch(function(){});
   }, true);
@@ -16420,7 +16422,7 @@ function nbWaCommunityHtml(){ return '<a class="nb-wa-comm" href="https://chat.w
   setTimeout(fit, 300); setTimeout(fit, 2500);
   window.nbWaPillFit=fit;
 })();
-function nbJointActive(store){ try{ store=store||DB; return !!(store && store.settings && store.settings.jointEnabled && Array.isArray(store.jointLessons) && store.jointLessons.length); }catch(e){ return false; } }
+function nbJointActive(store){ try{ store=store||DB; if(typeof nbPlanLite==='function' && nbPlanLite()) return false; return !!(store && store.settings && store.settings.jointEnabled && Array.isArray(store.jointLessons) && store.jointLessons.length); }catch(e){ return false; } }
 function nbJointLabel(store, d, p, cell, fallback){
   try{
     if(!cell || !cell.jointId) return fallback;
@@ -26432,6 +26434,10 @@ function nbPromoShow(){
     var L=[];
     L.push({group:'الجدول الكامل', sub:'كل الشعب في جدول واحد'});
     L.push({icon:'🗓️', name:'الجدول الكامل', sub:'الورقة والاتجاه والقص وموضع اسم المدرّس من المعاينة', act:'full', paper:'A4', orient:'landscape', fname:'الجدول_الكامل'});
+    /* v98: خيارات جاهزة تفتح المعاينة مضبوطة مسبقًا (يمكن تعديل كل شيء بعدها من المعاينة نفسها) */
+    L.push({icon:'✂️', name:'الجدول الكامل — انقسام طولي (ورقتان A4)', sub:'نصف الشعب في ورقة والنصف الآخر في ورقة ثانية — A4 عمودية', act:'full', paper:'A4', orient:'portrait', split:'v', fname:'الجدول_الكامل_انقسام_طولي'});
+    L.push({icon:'✂️', name:'الجدول الكامل — انقسام أفقي (ورقتان A4)', sub:'الأيام الأولى في ورقة والباقي في ورقة ثانية — A4 أفقية', act:'full', paper:'A4', orient:'landscape', split:'h', fname:'الجدول_الكامل_انقسام_افقي'});
+    L.push({icon:'🗂️', name:'الجدول الكامل — A3 أفقي', sub:'ورقة A3 عرضية كبيرة واحدة', act:'full', paper:'A3', orient:'landscape', fname:'الجدول_الكامل_A3'});
     L.push({icon:'📅', name:'الجدول حسب اليوم', sub:'كل يوم في ورقة A4 أفقية — الأحد في ورقة والاثنين في ورقة… دفعة واحدة', act:'by_day', paper:'A4', orient:'landscape', fname:'الجدول_حسب_اليوم'});
     var cls=classesWithLessons();
     L.push({group:'جداول الشعب', sub:'دفعة واحدة: كل شعبتين في ورقة — أو كل شعبة وحدها', count:cls.length});
@@ -26491,7 +26497,7 @@ function nbPromoShow(){
       var tr=b.closest('tr[data-i]'); if(!tr || !body.__nbItems) return;
       var src=body.__nbItems[+tr.getAttribute('data-i')]; if(!src) return;
       e.stopPropagation();
-      var it={act:src.act, paper:src.paper||'A4', orient:src.orient||'portrait', key:src.key||null, name:(src.all?src.name.replace('طباعة ',''):(src.act==='cls'?'جدول الشعبة: '+src.name:(src.act==='tch'?'جدول المدرّس: '+src.name:src.name)))};
+      var it={act:src.act, paper:src.paper||'A4', orient:src.orient||'portrait', split:src.split||'', key:src.key||null, name:(src.all?src.name.replace('طباعة ',''):(src.act==='cls'?'جدول الشعبة: '+src.name:(src.act==='tch'?'جدول المدرّس: '+src.name:src.name)))};
       if(b.getAttribute('data-do')==='print'){ pexDoPrint(it); return; }
       it._fname=String(src.fname||'تصدير').replace(/[\\\/:*?"<>|]/g,'').trim();
       try{ pexDownloadExcel(it); }catch(err){ T('تعذّر تصدير الإكسل','err'); }
@@ -26752,7 +26758,7 @@ function nbPromoShow(){
     injectUiCss();
     S=(it && FIXED_ACTS[it.act])?freshPrefs():loadPrefs();
     var pg=parsePage(html);
-    S.paper=pg.paper; S.orient=pg.orient; S.margin=pg.margin; S.split='none'; S.headH=100; S.footH=100; S.rowScale=100; S.colW={}; S.rowH={}; S.mode='select'; S.edit=false; S.zoom=0; S.paint=false; S.elColors=[];
+    S.paper=pg.paper; S.orient=pg.orient; S.margin=pg.margin; S.split=(it && (it.split==='v'||it.split==='h'))?it.split:'none'; S.headH=100; S.footH=100; S.rowScale=100; S.colW={}; S.rowH={}; S.mode='select'; S.edit=false; S.zoom=0; S.paint=false; S.elColors=[];
     var root=document.createElement('div'); root.id='nbPvRoot'; root.setAttribute('role','dialog'); root.setAttribute('aria-label','معاينة قبل الطباعة');
     root.innerHTML=
       '<div class="nbpv-top">'+
@@ -28339,8 +28345,15 @@ function nbPromoShow(){
         var acc={}; acc[mime]=['.'+ext];
         var pr=null; try{ pr=window.showSaveFilePicker({suggestedName:name, types:[{description:label, accept:acc}]}); }catch(e){ pr=null; }
         if(pr){ close();
-          pr.then(function(h){ return h.createWritable().then(function(w){ return w.write(blob).then(function(){ return w.close(); }); }).then(function(){ T('✅ تم حفظ '+label+': '+(h.name||name)); }); })
-            .catch(function(e){ if(e && e.name==='AbortError') return; download(name); T('تم تنزيل '+label); });
+          /* v98: الكتابة كبايتات (ArrayBuffer) ثم التحقق من حجم الملف المحفوظ؛ بعض تطبيقات الويندوز تُنشئ الملف
+             ولا تسمح بالكتابة فيه فيبقى فارغًا (0 بايت) ولا يُفتح — حينها يُنزَّل الملف كاملًا إلى «التنزيلات» */
+          var hRef=null;
+          pr.then(function(h){ hRef=h;
+              return blob.arrayBuffer().then(function(buf){ return h.createWritable().then(function(w){ return Promise.resolve(w.write(buf)).then(function(){ return w.close(); }); }); })
+                .then(function(){ return (h.getFile ? h.getFile().then(function(f){ return f.size; }, function(){ return -1; }) : -1); })
+                .then(function(sz){ if(sz>=0 && sz!==blob.size){ var er=new Error('size'); er.name='SizeMismatch'; throw er; } T('✅ تم حفظ '+label+': '+(h.name||name)); });
+            })
+            .catch(function(e){ if(e && e.name==='AbortError' && !hRef) return; try{ if(hRef && hRef.remove) hRef.remove().catch(function(){}); }catch(_){} download(name); T('تعذّرت الكتابة في المكان المختار — نُزِّل '+label+' إلى «التنزيلات» باسم: '+name, 'err'); });
           return;
         }
       }
@@ -28364,9 +28377,97 @@ function nbPromoShow(){
   /* v90: بعد التعديل اليدوي على الورقة يُعاد ضبط الخط والملاءمة قبل الطباعة/PDF
      (نص أطول كُتب في خلية كان يوسّع الجدول فتصغّر الطابعة الورقة كلها) */
   function refitIfEdited(){ if(PV && PV.edited){ PV.edited=false; try{ var wasEdit=S.edit; applyAll(true); if(wasEdit!==S.edit){} }catch(e){} } }
+  /* v98 — الطباعة في الويندوز: تُرسم كل ورقة صورةً عالية الدقة (نفس رسم ملف PDF تمامًا) ثم تُطبع الصور.
+     بعض أجهزة الويندوز (طابعات/تطبيقات مغلِّفة) كانت تطبع إطار الجدول بلا نصوص؛ الصورة تُطبع كما تُرى دائمًا.
+     إن تعذّر الرسم لأي سبب تعود الطباعة إلى الطريقة السابقة نفسها. */
+  var imgPrintBusy=false;
+  async function renderSheetImages(){
+    if(!window.html2canvas || !(window.jspdf && window.jspdf.jsPDF)){ if(typeof nibrasEnsurePdfLibs==='function') await nibrasEnsurePdfLibs(); }
+    if(!window.html2canvas) throw new Error('no-h2c');
+    var restoreFn=null, dayFixes=null, textFixes=null, out=[], d=sheetDims();
+    try{
+      cleanForOutput(function(r){ restoreFn=r; });
+      try{ dayFixes=nibrasPrepareDaysForPdf(PV.zoomEl); }catch(e){ dayFixes=null; }
+      try{ textFixes=nibrasFitOverflowTextForPdf(PV.zoomEl); }catch(e){ textFixes=null; }
+      await new Promise(function(r){ setTimeout(r, 80); });
+      for(var i=0;i<PV.sheets.length;i++){
+        var sh=PV.sheets[i], canvas=null, tryScale=S.paper==='A3'?2.4:3;
+        await new Promise(function(r){ setTimeout(r, 30); });
+        for(var att=0; att<4 && !canvas; att++){
+          if(att) await new Promise(function(r){ setTimeout(r, 300); });
+          try{
+            var pr=sh.el.getBoundingClientRect();
+            var cv=await window.html2canvas(sh.el, {scale:tryScale, useCORS:true, backgroundColor:'#ffffff', logging:false,
+              scrollY:-pr.top, scrollX:0, windowHeight:Math.max(PV.win.innerHeight||0, Math.ceil(pr.height)+20),
+              onclone:function(cdoc, croot){ try{ nibrasRefitStripsInClone(cdoc, croot); }catch(e){} try{ var b=cdoc.querySelectorAll('.nbpv-badge,.nbpv-guide'); for(var k=0;k<b.length;k++) b[k].remove(); }catch(e){} }});
+            var blank=false; try{ blank=(typeof nibrasCanvasLooksBlank==='function') && nibrasCanvasLooksBlank(cv); }catch(e){}
+            if(cv && cv.width>10 && !blank) canvas=cv;
+          }catch(e){ canvas=null; }
+          tryScale=Math.max(1.2, tryScale*0.7);
+        }
+        if(!canvas) throw new Error('sheet '+(i+1));
+        if(sh.flow){
+          var pagePx=Math.round(canvas.width*d.H/d.W);
+          for(var y=0; y<canvas.height-4; y+=pagePx){
+            var hh=Math.min(pagePx, canvas.height-y);
+            var c2=document.createElement('canvas'); c2.width=canvas.width; c2.height=pagePx; var g=c2.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c2.width,c2.height); g.drawImage(canvas, 0, y, canvas.width, hh, 0, 0, canvas.width, hh);
+            out.push(safeJpeg(c2));
+          }
+        } else out.push(safeJpeg(canvas));
+      }
+    } finally {
+      try{ if(textFixes) nibrasRestoreOverflowTextForPdf(textFixes); }catch(e){}
+      try{ if(dayFixes) nibrasRestoreDaysForPdf(dayFixes); }catch(e){}
+      try{ if(restoreFn) restoreFn(); applyZoom(); }catch(e){}
+    }
+    return {pages:out, W:d.W, H:d.H};
+  }
+  function imagesPrintHtml(r, auto){
+    var css='@page{size:'+r.W+'mm '+r.H+'mm;margin:0}*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}'+
+      'html,body{margin:0!important;padding:0!important;background:#fff}'+
+      'img.pg{display:block;width:'+r.W+'mm;height:'+r.H+'mm;margin:0;padding:0;border:0;break-after:page;page-break-after:always}'+
+      'img.pg:last-child{break-after:auto;page-break-after:auto}'+
+      '@media screen{html{background:#5d6779}img.pg{margin:12px auto;box-shadow:0 8px 26px rgba(0,0,0,.35)}}';
+    var imgs=r.pages.map(function(u){ return '<img class="pg" alt="" src="'+u+'">'; }).join('');
+    var js=auto?'<script>(function(){var go=function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);};var im=document.images,n=im.length,c=0;var one=function(){if(++c>=n)go();};if(!n)go();for(var i=0;i<n;i++){if(im[i].complete)one();else{im[i].onload=one;im[i].onerror=one;}}window.addEventListener("afterprint",function(){setTimeout(function(){try{window.close();}catch(e){}},300);});})();<\/script>':'';
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>'+E(PV.name||'طباعة')+'</title><style>'+css+'</style></head><body>'+imgs+js+'</body></html>';
+  }
+  async function printAsImages(wrapped){
+    if(imgPrintBusy) return true;
+    imgPrintBusy=true; showBusy(true, '⏳ جارٍ تجهيز الطباعة…');
+    var r=null;
+    try{ r=await renderSheetImages(); }catch(e){ r=null; }
+    finally{ showBusy(false); imgPrintBusy=false; }
+    if(!r || !r.pages.length) return false;
+    try{ window.__nbLastImgPrint={n:r.pages.length, W:r.W, H:r.H, kb:Math.round(r.pages.reduce(function(a,u){ return a+u.length; },0)/1024), t:Date.now()}; }catch(e){}
+    if(wrapped){
+      var nw=null; try{ nw=window.open('', '_blank'); }catch(e){ nw=null; }
+      if(nw && nw.document){ try{ nw.document.open(); nw.document.write(imagesPrintHtml(r, true)); nw.document.close(); return true; }catch(e){ try{ nw.close(); }catch(_){} } }
+    }
+    try{
+      var old=document.getElementById('nbImgPrintFrame'); if(old) old.remove();
+      var f=document.createElement('iframe'); f.id='nbImgPrintFrame'; f.setAttribute('aria-hidden','true');
+      f.style.cssText='position:fixed;left:-10000px;top:0;width:'+Math.round(r.W*MM)+'px;height:'+Math.round(r.H*MM)+'px;border:0;opacity:0;pointer-events:none';
+      document.body.appendChild(f);
+      var fd=f.contentWindow.document; fd.open(); fd.write(imagesPrintHtml(r, false)); fd.close();
+      var fw=f.contentWindow;
+      await new Promise(function(res){ var im=fd.images, n=im.length, c=0; if(!n) return res(); var one=function(){ if(++c>=n) res(); }; for(var i=0;i<n;i++){ if(im[i].complete) one(); else { im[i].onload=one; im[i].onerror=one; } } setTimeout(res, 8000); });
+      var gone=false, rm=function(){ if(gone) return; gone=true; setTimeout(function(){ try{ f.remove(); }catch(e){} }, 800); };
+      try{ fw.addEventListener('afterprint', rm, {once:true}); }catch(e){}
+      setTimeout(rm, 120000);
+      fw.focus(); fw.print();
+      return true;
+    }catch(e){ return false; }
+  }
   function doPrint(){
     if(!PV || !PV.doc) return;
     refitIfEdited();
+    if(!(window.NibrasAndroid && NibrasAndroid.printInChrome) && /Windows/i.test(navigator.userAgent||'') && !S.__vecPrint){
+      var UA0=navigator.userAgent||'';
+      var wr0=/Electron/i.test(UA0) || !!(window.chrome && window.chrome.webview) || !!window.__TAURI__ || /\bwv\b|WebView/i.test(UA0);
+      printAsImages(wr0).then(function(ok){ if(!ok){ S.__vecPrint=true; try{ doPrint(); } finally { S.__vecPrint=false; } } });
+      return;
+    }
     if(window.NibrasAndroid && NibrasAndroid.printInChrome){
       var html=cleanForOutput(function(restore){
         var h='<!DOCTYPE html>'+PV.doc.documentElement.outerHTML; restore(); return h;
@@ -28395,6 +28496,18 @@ function nbPromoShow(){
       setTimeout(function(){ if(!ok && document.visibilityState==='visible'){ after(); T('لم تُفتح نافذة الطباعة في هذا المتصفح — استعمل زر «تصدير PDF» ثم اطبع الملف','err'); } }, 2500);
       setTimeout(after, 60000);
     });
+  }
+  /* v98: canvas.toDataURL يعيد "data:," (صورة فارغة) عند نفاد ذاكرة الرسم في بعض الأجهزة،
+     فيخرج ملف PDF تالف لا يُفتح. هنا نتحقق ونصغّر الصورة حتى تنجح */
+  function safeJpeg(cv){
+    var src=cv;
+    for(var k=0;k<5;k++){
+      var u=''; try{ u=src.toDataURL('image/jpeg',0.95); }catch(e){ u=''; }
+      if(u && u.length>1200 && u.indexOf('data:image/jpeg')===0) return u;
+      var c2=document.createElement('canvas'); c2.width=Math.max(200, Math.round(src.width*0.75)); c2.height=Math.max(200, Math.round(src.height*0.75));
+      var g=c2.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c2.width,c2.height); g.drawImage(src,0,0,c2.width,c2.height); src=c2;
+    }
+    throw new Error('ذاكرة الجهاز لا تكفي لرسم الورقة — أغلق التطبيقات الأخرى وأعد المحاولة');
   }
   var pdfBusy=false;
   async function doPdf(){
@@ -28437,14 +28550,18 @@ function nbPromoShow(){
             var hh=Math.min(pagePx, canvas.height-y);
             var c2=document.createElement('canvas'); c2.width=canvas.width; c2.height=pagePx; var g=c2.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c2.width,c2.height); g.drawImage(canvas, 0, y, canvas.width, hh, 0, 0, canvas.width, hh);
             if(!first) pdf.addPage([d.W, d.H], d.W>d.H?'landscape':'portrait'); first=false;
-            pdf.addImage(c2.toDataURL('image/jpeg',0.95),'JPEG',0,0,d.W,d.H,undefined,'FAST');
+            pdf.addImage(safeJpeg(c2),'JPEG',0,0,d.W,d.H,undefined,'FAST');
           }
         } else {
           if(!first) pdf.addPage([d.W, d.H], d.W>d.H?'landscape':'portrait'); first=false;
-          pdf.addImage(canvas.toDataURL('image/jpeg',0.95),'JPEG',0,0,d.W,d.H,undefined,'FAST');
+          pdf.addImage(safeJpeg(canvas),'JPEG',0,0,d.W,d.H,undefined,'FAST');
         }
       }
       var blob=pdf.output('blob');
+      /* v98: لا يُسلَّم ملف تالف أبدًا — يجب أن يبدأ بـ %PDF وأن يحوي الصور كاملة */
+      var okPdf=false; try{ var hd=await blob.slice(0,5).arrayBuffer(); okPdf=String.fromCharCode.apply(null, new Uint8Array(hd))==='%PDF-' && blob.size>2048; }catch(e){ okPdf=blob && blob.size>2048; }
+      if(!okPdf) throw new Error('الملف الناتج غير سليم — أعد المحاولة');
+      blob=new Blob([blob], {type:'application/pdf'});
       var fname=String((PV.name||'طباعة')+(S.split!=='none'?'_مقسوم':'')+'_'+S.paper).replace(/[\\/:*?"<>|—]+/g,' ').replace(/\s+/g,'_').trim()+'.pdf';
       showBusy(false);
       saveAsDialog(blob, fname, 'application/pdf', 'pdf', 'ملف PDF');
@@ -31436,6 +31553,66 @@ function nbPromoShow(){
   }
   function boot(){ hookTabs(); addBtn(); setTimeout(addBtn, 800); setTimeout(syncBuildTabs, 400); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
+})();
+
+
+/* =========================================================================
+   v98 — أقسام الاشتراك المؤقت
+   المفعَّل تفعيلًا دائمًا: تُخفى عنه «📑 جدول التربية» و«✍️ كتابة يدوية» و«🔗 دمج الشعب والمراحل»
+   (ومعها مفتاح «التوليد مع الدمج»). المفعَّل تفعيلًا مؤقتًا (يومي/شهري/سنوي) وغير المفعَّل: كل شيء ظاهر كما هو.
+   - الإخفاء بالواجهة فقط (صنف على <html>)؛ لا تُحذف أي بيانات: إعدادات الدمج والمسودة اليدوية محفوظة كما هي.
+   - التفعيل نفسه لا يُمَس: الحالة تُقرأ فقط من nibrasActivationInfo.
+   ========================================================================= */
+var __nbLiteCache={t:0,v:false};
+function nbPlanLite(){
+  var now=Date.now();
+  if(now-__nbLiteCache.t<3000) return __nbLiteCache.v;
+  var v=false; try{ v=(typeof nibrasActivationInfo==='function') && nibrasActivationInfo().state==='permanent'; }catch(e){ v=false; }
+  __nbLiteCache={t:now,v:v}; return v;
+}
+(function(){
+  try{
+    var st=document.createElement('style'); st.id='nbPlanLiteCss';
+    st.textContent=
+      'html.nb-plan-lite #tabs .tab-btn[data-view="dist"],html.nb-plan-lite body .tab-btn.tab-btn[data-view="dist"],html.nb-plan-lite .nbl-tile[data-view="dist"],html.nb-plan-lite [data-view="dist"]:not([id^="view-"]),'+
+      'html.nb-plan-lite #buildSubTabs [data-build="joint"],html.nb-plan-lite #buildSubTabs [data-build="manual"],'+
+      'html.nb-plan-lite #genJointTog{display:none!important}';
+    document.head.appendChild(st);
+  }catch(e){}
+  function leaveHidden(){
+    try{ if(typeof currentViewName!=='undefined' && currentViewName==='dist') showView('dash'); }catch(e){}
+    try{
+      var a=document.querySelector('#buildSubTabs .demo-mode-btn.active');
+      var k=a && a.getAttribute('data-build');
+      if((k==='joint'||k==='manual') && typeof setBuildSubTab==='function') setBuildSubTab('gen');
+    }catch(e){}
+  }
+  function apply(){
+    __nbLiteCache.t=0;
+    var lite=nbPlanLite(), H=document.documentElement;
+    if(H.classList.contains('nb-plan-lite')!==lite) H.classList.toggle('nb-plan-lite', lite);
+    if(lite) leaveHidden();
+  }
+  window.nbPlanLiteRefresh=apply;
+  /* منع فتح الأقسام المخفية من أي طريق آخر (اختصار، رجوع، قائمة) */
+  try{
+    var __sv=showView;
+    showView=function(name){
+      if(name==='dist' && nbPlanLite()){ var a=Array.prototype.slice.call(arguments); a[0]='dash'; return __sv.apply(this, a); }
+      return __sv.apply(this, arguments);
+    };
+  }catch(e){}
+  document.addEventListener('click', function(e){
+    if(!nbPlanLite()) return;
+    var t=e.target && e.target.closest && e.target.closest('#buildSubTabs [data-build="joint"],#buildSubTabs [data-build="manual"],#gjtGo,[data-view="dist"]');
+    if(!t) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  apply();
+  setTimeout(apply, 1500);
+  setInterval(apply, 5000);
+  window.addEventListener('storage', apply);
+  window.addEventListener('focus', apply);
 })();
 
 init();
