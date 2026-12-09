@@ -28436,7 +28436,7 @@ function nbPromoShow(){
     var js=auto?'<script>(function(){var go=function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);};var im=document.images,n=im.length,c=0;var one=function(){if(++c>=n)go();};if(!n)go();for(var i=0;i<n;i++){if(im[i].complete)one();else{im[i].onload=one;im[i].onerror=one;}}window.addEventListener("afterprint",function(){setTimeout(function(){try{window.close();}catch(e){}},300);});})();<\/script>':'';
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>'+E(PV.name||'طباعة')+'</title><style>'+css+'</style></head><body>'+imgs+js+'</body></html>';
   }
-  async function printAsImages(wrapped){
+  async function printAsImages(wrapped, android){
     if(imgPrintBusy) return true;
     imgPrintBusy=true; showBusy(true, '⏳ جارٍ تجهيز الطباعة…');
     var r=null;
@@ -28444,6 +28444,10 @@ function nbPromoShow(){
     finally{ showBusy(false); imgPrintBusy=false; }
     if(!r || !r.pages.length) return false;
     try{ window.__nbLastImgPrint={n:r.pages.length, W:r.W, H:r.H, kb:Math.round(r.pages.reduce(function(a,u){ return a+u.length; },0)/1024), t:Date.now()}; }catch(e){}
+    if(android){
+      var hA=imagesPrintHtml(r, true);
+      try{ if(NibrasAndroid.printInChromeSized) NibrasAndroid.printInChromeSized(hA, S.paper||'A4', S.orient||'portrait'); else NibrasAndroid.printInChrome(hA); return true; }catch(e){ return false; }
+    }
     if(wrapped){
       var nw=null; try{ nw=window.open('', '_blank'); }catch(e){ nw=null; }
       if(nw && nw.document){ try{ nw.document.open(); nw.document.write(imagesPrintHtml(r, true)); nw.document.close(); return true; }catch(e){ try{ nw.close(); }catch(_){} } }
@@ -28468,6 +28472,13 @@ function nbPromoShow(){
     refitIfEdited();
     /* v99: نافذة طباعة النظام تبدأ غالبًا بقياس الطابعة الافتراضي (A4) فتصغّر ورقة A3 داخلها — ننبّه المستخدم */
     if(S.paper==='A3'){ try{ T('📄 في نافذة الطباعة اختر «حجم الورق: A3» و«أفقي/عمودي» كما في المعاينة — وتأكد أن الطابعة تدعم A3'); }catch(e){} }
+    /* v100: جدول الامتحانات يُطبع على كل الأجهزة صورةً مطابقة تمامًا لملف PDF (ورقة واحدة كاملة كما في المعاينة) */
+    if(PV.it && PV.it.act==='exams' && !S.__vecPrint){
+      var andr=!!(window.NibrasAndroid && NibrasAndroid.printInChrome), UAe=navigator.userAgent||'';
+      var wrE=/Electron/i.test(UAe) || !!(window.chrome && window.chrome.webview) || !!window.__TAURI__ || (/Windows/i.test(UAe) && /\bwv\b|WebView/i.test(UAe));
+      printAsImages(wrE, andr).then(function(ok){ if(!ok){ S.__vecPrint=true; try{ doPrint(); } finally { S.__vecPrint=false; } } });
+      return;
+    }
     if(!(window.NibrasAndroid && NibrasAndroid.printInChrome) && /Windows/i.test(navigator.userAgent||'') && !S.__vecPrint){
       var UA0=navigator.userAgent||'';
       var wr0=/Electron/i.test(UA0) || !!(window.chrome && window.chrome.webview) || !!window.__TAURI__ || /\bwv\b|WebView/i.test(UA0);
@@ -31676,6 +31687,8 @@ function nbPromoShow(){
     '#view-exams .ex-add{border:1.5px dashed #c5cde0;background:none;color:#2a5bb8;border-radius:8px;padding:4px 8px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;margin-top:2px}'+
     '#view-exams .ex-hol{background:repeating-linear-gradient(135deg,#e9f7ef 0 8px,#d8f0e2 8px 16px);color:#13623a;font-weight:900;border-radius:9px;padding:6px;margin-bottom:4px}'+
     '#view-exams .ex-off{height:3px;width:44%;margin:8px auto;background:#8a93a6;border-radius:3px}'+
+    '#view-exams .exm-t td.c.clash{background:#fff1f1!important;box-shadow:inset 0 0 0 2px #e04848}'+
+    '#view-exams .ex-clash{font-size:11px;font-weight:900;color:#b3261e;margin-bottom:3px;line-height:1.4}'+
     '#view-exams .exm-empty{text-align:center;color:#6a7690;padding:26px;font-weight:800}'+
     '#view-exams .exm-tip{font-size:12px;color:#6a7690;margin-top:8px;line-height:1.7}';
     document.head.appendChild(st);
@@ -31735,14 +31748,25 @@ function nbPromoShow(){
       h+='<div class="exm-tw"><table class="exm-t" style="min-width:'+(188+sel.length*190)+'px"><colgroup><col class="cd"><col class="cdt">'+sel.map(function(){ return '<col>'; }).join('')+'</colgroup><thead><tr><th>اليوم</th><th>التاريخ</th>'+sel.map(function(s){ return '<th>'+E(s.name)+'</th>'; }).join('')+'</tr></thead><tbody>';
       for(var r=0;r<n;r++){
         var d=ds[r];
-        h+='<tr><td class="d">'+(d?DAYN[d.getDay()]:'')+'</td><td class="dt">'+(d?fmt(d):'')+'</td>'+sel.map(function(s){ return '<td class="c" data-r="'+r+'" data-s="'+E(s.id)+'">'+cellHtml(r, s.id)+'</td>'; }).join('')+'</tr>';
+        var cl=rowClashes(r, sel);
+        h+='<tr><td class="d">'+(d?DAYN[d.getDay()]:'')+'</td><td class="dt">'+(d?fmt(d):'')+'</td>'+sel.map(function(s){ var k=cl[s.id]; return '<td class="c'+(k?' clash':'')+'" data-r="'+r+'" data-s="'+E(s.id)+'"'+(k?' title="'+E('تعارض: '+k.map(teacherName).join('، ')+' له امتحان في مرحلة أخرى بنفس اليوم')+'"':'')+'>'+(k?'<div class="ex-clash">⚠️ تعارض: '+E(k.map(teacherName).join('، '))+'</div>':'')+cellHtml(r, s.id)+'</td>'; }).join('')+'</tr>';
       }
       h+='</tbody></table></div><div class="exm-tip">💡 اختر «🌴 عطلة» ليصبح اليوم كله عطلة لكل المراحل، و«➖ لا يوجد امتحان» ليظهر خط في خلية الصف فقط. اضغط «🎤 شفوي» بجانب المادة لتُكتب تحتها كلمة «شفوي».</div>';
     }
     h+='</div></div>';
     v.innerHTML=h;
   }
-  function rerenderCell(td){ var r=+td.getAttribute('data-r'), sid=td.getAttribute('data-s'); td.innerHTML=cellHtml(r, sid); }
+  function rerenderRow(r){
+    var sel=selStages(), cl=rowClashes(r, sel);
+    var tds=document.querySelectorAll('#view-exams td.c[data-r="'+r+'"]');
+    for(var i=0;i<tds.length;i++){
+      var td=tds[i], sid=td.getAttribute('data-s'), k=cl[sid];
+      td.classList.toggle('clash', !!k);
+      if(k) td.title='تعارض: '+k.map(teacherName).join('، ')+' له امتحان في مرحلة أخرى بنفس اليوم'; else td.removeAttribute('title');
+      td.innerHTML=(k?'<div class="ex-clash">⚠️ تعارض: '+E(k.map(teacherName).join('، '))+'</div>':'')+cellHtml(r, sid);
+    }
+  }
+  function rerenderCell(td){ rerenderRow(+td.getAttribute('data-r')); }
 
   function onChange(e){
     var t=e.target, x=X();
@@ -31765,7 +31789,7 @@ function nbPromoShow(){
       else { var s=subjById(val); var old=a[i]||{}; a[i]={id:val, n:s?s.name:'', o:(old.id===val?old.o:0)}; }
       a=a.filter(function(z){ return z; });
       setCell(r, sid, a.length?{t:'s', a:a}:null);
-      rerenderCell(td);
+      rerenderRow(r);
     }
   }
   function onClick(e){
@@ -31795,19 +31819,66 @@ function nbPromoShow(){
       if(!confirm('مسح كل المواد المختارة في جدول الامتحانات؟')) return;
       x.cells={}; saveSoon(); render(); T('تم المسح'); return;
     }
-    if(a==='auto'){
-      var n=rowsN(), filled=0;
-      selStages().forEach(function(s){
-        var used={};
-        for(var r=0;r<n;r++){ var c=getCell(r, s.id); if(c && c.a) c.a.forEach(function(z){ if(z && z.id) used[z.id]=1; }); }
-        var list=examSubjectsOf(s.id).filter(function(z){ return !used[z.id]; }), p=0;
-        for(var r2=0;r2<n && p<list.length;r2++){
-          if(getCell(r2, s.id)) continue;
-          setCell(r2, s.id, {t:'s', a:[{id:list[p].id, n:list[p].name, o:0}]}); p++; filled++;
-        }
+    if(a==='auto'){ smartFill(); }
+  }
+
+  /* ───────────── v100: التعبئة الذكية بلا تعارض ─────────────
+     مدرّسو المادة في المرحلة = من «توزيع النصاب». لا يُوضع في اليوم نفسه امتحانان لمرحلتين مختلفتين
+     يدرّسهما المدرّس نفسه. الخلايا المملوءة يدويًا تبقى كما هي وتُحتسب. محاولات عشوائية كثيرة ويُختار أفضلها. */
+  function teachersOf(stId, subjId){
+    var out={}; (DB.assignments||[]).forEach(function(a){ if(a && a.stageId===stId && a.subjectId===subjId && a.teacherId) out[a.teacherId]=1; });
+    return Object.keys(out);
+  }
+  function teacherName(id){ var t=(DB.teachers||[]).filter(function(z){ return z.id===id; })[0]; if(!t) return 'مدرّس'; try{ if(typeof getTeacherTitleName==='function') return getTeacherTitleName(t)||t.name; }catch(e){} return t.name||'مدرّس'; }
+  function cellTeachers(stId, c){
+    var o=[]; if(c && c.t==='s' && Array.isArray(c.a)) c.a.forEach(function(z){ if(z && z.id) o=o.concat(teachersOf(stId, z.id)); }); return o;
+  }
+  /* تعارضات الصف: مدرّس يظهر في خلايا أكثر من مرحلة في اليوم نفسه */
+  function rowClashes(r, sel){
+    var by={}, res={};
+    sel.forEach(function(s){ cellTeachers(s.id, getCell(r, s.id)).forEach(function(t){ (by[t]=by[t]||{})[s.id]=1; }); });
+    Object.keys(by).forEach(function(t){ var st=Object.keys(by[t]); if(st.length>1) st.forEach(function(sid){ (res[sid]=res[sid]||[]).push(t); }); });
+    return res;
+  }
+  function solve(n, sel){
+    var busy=[], free={}, items=[];
+    for(var r=0;r<n;r++){ busy.push({}); sel.forEach(function(s){ var c=getCell(r, s.id); cellTeachers(s.id, c).forEach(function(t){ busy[r][t]=(busy[r][t]||0)+1; }); }); }
+    sel.forEach(function(s){
+      var used={}; free[s.id]=[];
+      for(var r=0;r<n;r++){ var c=getCell(r, s.id); if(c && c.a) c.a.forEach(function(z){ if(z && z.id) used[z.id]=1; }); if(!c) free[s.id].push(r); }
+      examSubjectsOf(s.id).forEach(function(z, k){ if(!used[z.id]) items.push({st:s.id, s:z, k:k, T:teachersOf(s.id, z.id)}); });
+    });
+    /* صعوبة المادة = عدد المواد الأخرى التي تشاركها مدرّسًا */
+    items.forEach(function(it){ it.deg=0; items.forEach(function(o){ if(o!==it && o.st!==it.st && o.T.some(function(t){ return it.T.indexOf(t)>=0; })) it.deg++; }); });
+    var best=null;
+    for(var att=0; att<400; att++){
+      var ord=items.slice().sort(function(a,b){ return (b.deg-a.deg) || (Math.random()-.5); });
+      var B=busy.map(function(o){ var c={}; for(var k in o) c[k]=o[k]; return c; }), F={}, put=[], miss=[];
+      sel.forEach(function(s){ F[s.id]=free[s.id].slice(); });
+      ord.forEach(function(it){
+        var ok=F[it.st].filter(function(r){ return it.T.every(function(t){ return !B[r][t]; }); });
+        if(!ok.length){ miss.push(it); return; }
+        /* أفضّل يومًا يحافظ على ترتيب المواد تقريبًا ويوازن الضغط */
+        var pick=ok[0], sc=1e9;
+        ok.forEach(function(r){ var load=0; for(var k in B[r]) load+=B[r][k]; var v=Math.abs(r-it.k)*0.6+load*0.4+Math.random()*1.2; if(v<sc){ sc=v; pick=r; } });
+        F[it.st].splice(F[it.st].indexOf(pick),1); it.T.forEach(function(t){ B[pick][t]=1; }); put.push({it:it, r:pick});
       });
-      render(); T(filled?('✨ تمت تعبئة '+filled+' خلية — عدّل ما تريد من الخلايا'):'لا توجد خلايا فارغة أو مواد متبقية');
+      if(!best || miss.length<best.miss.length){ best={put:put, miss:miss}; if(!miss.length) break; }
     }
+    return best||{put:[], miss:[]};
+  }
+  function smartFill(){
+    var x=X(), sel=selStages(); if(!sel.length){ T('اختر مرحلة واحدة على الأقل','err'); return; }
+    var n=rowsN(), res=solve(n, sel), grown=0;
+    /* إن لم تكفِ الأيام بلا تعارض نزيد الأيام تلقائيًا (حتى 10 أيام إضافية) */
+    while(res.miss.length && grown<10 && n<40){ n++; grown++; res=solve(n, sel); }
+    if(grown && res.put.length){ x.days=n; } else if(grown){ n-=grown; res=solve(n, sel); grown=0; }
+    res.put.forEach(function(p){ setCell(p.r, p.it.st, {t:'s', a:[{id:p.it.s.id, n:p.it.s.name, o:0}]}); });
+    saveSoon(); render();
+    var msg=res.put.length?('✨ تمت تعبئة '+res.put.length+' خلية دون أي تعارض للمدرّسين'):'لا توجد خلايا فارغة أو مواد متبقية';
+    if(grown) msg+=' — زِيدت أيام الامتحان إلى '+n+' لتجنّب التعارض';
+    if(res.miss.length) msg+=' — بقيت '+res.miss.length+' مادة بلا مكان: زِد عدد الأيام';
+    T(msg, res.miss.length?'err':undefined);
   }
 
   /* ───────────── وثيقة الطباعة ───────────── */
@@ -31900,6 +31971,99 @@ function nbPromoShow(){
   window.nbExamsDocHtml=docHtml;
   document.addEventListener('change', function(e){ if(e.target && e.target.closest && e.target.closest('#view-exams')) onChange(e); });
   document.addEventListener('click', function(e){ if(e.target && e.target.closest && e.target.closest('#view-exams')) onClick(e); });
+})();
+
+/* =========================================================================
+   v100 — بطاقة إعلان ميزة «📝 جدول الامتحانات» (مرة واحدة لكل جهاز)
+   تظهر للمفعَّلين تفعيلًا مؤقتًا فقط (القسم مخفي عن أصحاب التفعيل الدائم)، ولا تظهر فوق نافذة أخرى.
+   مفتاحها مستقل؛ لا تغيّر أي بيانات ولا إعدادات.
+   ========================================================================= */
+(function(){
+  var LS='nibras-feature-exams-card-v1', tries=0;
+  function seen(){ try{ return !!localStorage.getItem(LS); }catch(e){ return true; } }
+  function mark(){ try{ localStorage.setItem(LS, String(Date.now())); }catch(e){} }
+  function eligible(){
+    try{ if(typeof nibrasIsActivated!=='function' || !nibrasIsActivated()) return false; }catch(e){ return false; }
+    try{ if(typeof nbPlanLite==='function' && nbPlanLite()) return false; }catch(e){ return false; }
+    return true;
+  }
+  function busy(){
+    if(document.getElementById('nibrasReleaseNotes') || document.querySelector('.nwn-back') || document.getElementById('nbPvRoot')) return true;
+    var m=document.querySelectorAll('.modal-bg'); for(var i=0;i<m.length;i++){ var cs=getComputedStyle(m[i]); if(cs.display!=='none' && cs.visibility!=='hidden' && m[i].offsetParent!==null) return true; }
+    var sp=document.getElementById('splashGate'); if(sp && sp.isConnected && getComputedStyle(sp).display!=='none' && getComputedStyle(sp).visibility!=='hidden' && getComputedStyle(sp).opacity!=='0') return true;
+    return false;
+  }
+  function css(){
+    if(document.getElementById('nbExCardCss')) return;
+    var st=document.createElement('style'); st.id='nbExCardCss';
+    st.textContent=
+    '.nbxc-back{position:fixed;inset:0;z-index:9999400;background:rgba(6,14,34,.72);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:16px;animation:nbxcF .28s ease both}'+
+    '.nbxc{width:min(440px,94vw);max-height:92vh;overflow:auto;background:linear-gradient(180deg,#fff,#f3f6fc);border-radius:24px;box-shadow:0 28px 80px rgba(0,0,0,.5);direction:rtl;text-align:center;animation:nbxcP .45s cubic-bezier(.2,.9,.3,1.15) both}'+
+    '.nbxc-top{position:relative;overflow:hidden;padding:20px 18px 16px;background:linear-gradient(140deg,#13234a,#1f3a72 55%,#2b4f96)}'+
+    '.nbxc-top:before{content:"";position:absolute;inset:0;background:radial-gradient(240px 130px at 90% -20%,rgba(240,215,140,.38),transparent 70%),radial-gradient(260px 150px at 0% 120%,rgba(240,215,140,.18),transparent 70%)}'+
+    '.nbxc-new{position:relative;display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#f6dd93,#e3b84f);color:#3a2c07;font-weight:900;font-size:12.5px;padding:5px 15px;border-radius:999px;box-shadow:0 4px 14px rgba(227,184,79,.45)}'+
+    '.nbxc-new i{width:7px;height:7px;border-radius:50%;background:#c0392b;box-shadow:0 0 0 0 rgba(192,57,43,.6);animation:nbxcPulse 1.6s infinite}'+
+    /* رسم مصغّر لورقة جدول الامتحانات */
+    '.nbxc-sheet{position:relative;width:200px;margin:14px auto 10px;background:#fff;border-radius:10px;padding:8px;box-shadow:0 14px 30px rgba(0,0,0,.35);transform:rotate(-3deg);animation:nbxcFloat 4s ease-in-out infinite}'+
+    '.nbxc-sheet .h{height:20px;border-radius:5px;background:linear-gradient(135deg,#13234a,#2b4f96);border-bottom:3px solid #d9b45a;display:flex;align-items:center;justify-content:center;color:#f0d78c;font-size:9.5px;font-weight:900}'+
+    '.nbxc-sheet .g{display:grid;grid-template-columns:30px 1fr 1fr 1fr;gap:2px;margin-top:5px}'+
+    '.nbxc-sheet .g span{height:11px;border-radius:3px;background:#eef2fa}'+
+    '.nbxc-sheet .g span.d{background:#f6efd9}.nbxc-sheet .g span.s1{background:#cfe9d8}.nbxc-sheet .g span.s2{background:#d6e4f7}.nbxc-sheet .g span.s3{background:#f3e0c4}'+
+    '.nbxc-sheet .g span.o{background:linear-gradient(90deg,#d6e4f7 60%,#8e44d6 60%)}.nbxc-sheet .g span.x{background:linear-gradient(#eef2fa 45%,#8a93a6 45%,#8a93a6 60%,#eef2fa 60%)}'+
+    '.nbxc-sheet .g span.hl{grid-column:2/5;background:repeating-linear-gradient(135deg,#e7f5ec 0 5px,#d2eedd 5px 10px)}'+
+    '.nbxc-sheet .sig{height:6px;width:50px;margin:6px 6px 0 auto;border-radius:3px;background:#dfe4ee}'+
+    '.nbxc-ttl{position:relative;margin:4px 0 0;color:#fff;font-size:22px;font-weight:900}'+
+    '.nbxc-sub{position:relative;margin:5px 0 0;color:#f0d78c;font-weight:800;font-size:13px;line-height:1.7}'+
+    '.nbxc-body{padding:14px 14px 4px;display:grid;grid-template-columns:1fr 1fr;gap:8px}'+
+    '.nbxc-it{background:#fff;border:1px solid #e3e9f5;border-radius:14px;padding:10px 9px;text-align:right;box-shadow:0 2px 8px rgba(23,43,99,.06)}'+
+    '.nbxc-it .ic{font-size:20px;line-height:1}.nbxc-it b{display:block;color:#13234a;font-size:13px;font-weight:900;margin:5px 0 2px}'+
+    '.nbxc-it span{display:block;color:#5b6784;font-size:11.5px;line-height:1.6}'+
+    '.nbxc-acts{display:flex;gap:8px;padding:12px 14px 16px}'+
+    '.nbxc-go{flex:1;border:0;cursor:pointer;background:linear-gradient(135deg,#f6dd93,#e3b84f);color:#3a2c07;font:inherit;font-weight:900;font-size:16px;padding:13px;border-radius:14px;box-shadow:0 10px 24px rgba(227,184,79,.4)}'+
+    '.nbxc-later{border:0;cursor:pointer;background:#eef2fa;color:#41506e;font:inherit;font-weight:800;font-size:14px;padding:13px 16px;border-radius:14px}'+
+    '.nbxc-go:active,.nbxc-later:active{transform:scale(.97)}'+
+    '@keyframes nbxcF{from{opacity:0}to{opacity:1}}@keyframes nbxcP{from{opacity:0;transform:translateY(28px) scale(.92)}to{opacity:1;transform:none}}'+
+    '@keyframes nbxcFloat{0%,100%{transform:rotate(-3deg) translateY(0)}50%{transform:rotate(-1deg) translateY(-6px)}}'+
+    '@keyframes nbxcPulse{0%{box-shadow:0 0 0 0 rgba(192,57,43,.6)}70%{box-shadow:0 0 0 8px rgba(192,57,43,0)}100%{box-shadow:0 0 0 0 rgba(192,57,43,0)}}'+
+    'html[data-theme="night"] .nbxc{background:linear-gradient(180deg,#0f1c33,#0b1526)}html[data-theme="night"] .nbxc-it{background:#101d36;border-color:#1d2c4d}'+
+    'html[data-theme="night"] .nbxc-it b{color:#eef3ff}html[data-theme="night"] .nbxc-it span{color:#9fb0d0}html[data-theme="night"] .nbxc-later{background:#1a2947;color:#cfd8ea}'+
+    '@media (max-width:380px){.nbxc-body{grid-template-columns:1fr}}@media print{.nbxc-back{display:none!important}}@media (prefers-reduced-motion:reduce){.nbxc,.nbxc-sheet,.nbxc-back{animation:none!important}}';
+    document.head.appendChild(st);
+  }
+  function show(){
+    css();
+    var g='<span class="d"></span><span class="s1"></span><span class="s2"></span><span class="s3"></span>'+
+          '<span class="d"></span><span class="s2"></span><span class="o"></span><span class="s1"></span>'+
+          '<span class="d"></span><span class="hl"></span>'+
+          '<span class="d"></span><span class="s3"></span><span class="s1"></span><span class="x"></span>';
+    var ov=document.createElement('div'); ov.className='nbxc-back'; ov.id='nbExamsCard';
+    ov.innerHTML='<div class="nbxc" role="dialog" aria-modal="true" aria-label="ميزة جديدة: جدول الامتحانات">'+
+      '<div class="nbxc-top"><span class="nbxc-new"><i></i>ميزة جديدة</span>'+
+        '<div class="nbxc-sheet" aria-hidden="true"><div class="h">جدول امتحانات نصف السنة</div><div class="g">'+g+'</div><div class="sig"></div></div>'+
+        '<h2 class="nbxc-ttl">📝 جدول الامتحانات</h2><p class="nbxc-sub">أنشئ جدول امتحانات احترافيًا لمدرستك خلال دقيقة</p></div>'+
+      '<div class="nbxc-body">'+
+        '<div class="nbxc-it"><div class="ic">🗓️</div><b>تواريخ تلقائية</b><span>من تاريخ البدء — بلا جمعة، والسبت اختياري</span></div>'+
+        '<div class="nbxc-it"><div class="ic">✨</div><b>تعبئة ذكية</b><span>بلا تعارض: لا يُمتحن مدرّس في مرحلتين باليوم نفسه</span></div>'+
+        '<div class="nbxc-it"><div class="ic">🎤</div><b>مادتان وشفوي</b><span>امتحانان في يوم واحد، وعلامة «شفوي» مميزة</span></div>'+
+        '<div class="nbxc-it"><div class="ic">🖨️</div><b>ورقة أنيقة</b><span>شعار المدرسة والعام الدراسي وتوقيع المدير — PDF وطباعة</span></div>'+
+      '</div>'+
+      '<div class="nbxc-acts"><button type="button" class="nbxc-go">📝 جرّبه الآن</button><button type="button" class="nbxc-later">لاحقًا</button></div>'+
+    '</div>';
+    function close(){ ov.style.transition='opacity .18s'; ov.style.opacity='0'; setTimeout(function(){ try{ ov.remove(); }catch(e){} }, 190); }
+    ov.querySelector('.nbxc-go').addEventListener('click', function(){ close(); try{ showView('exams'); }catch(e){} });
+    ov.querySelector('.nbxc-later').addEventListener('click', close);
+    ov.addEventListener('click', function(e){ if(e.target===ov) close(); });
+    document.body.appendChild(ov);
+    mark();
+  }
+  function tick(){
+    if(seen()) return;
+    if(!eligible()){ if(++tries<40) setTimeout(tick, 6000); return; }
+    if(busy()){ if(++tries<60) setTimeout(tick, 3000); return; }
+    show();
+  }
+  window.nbExamsCardShow=show;
+  setTimeout(tick, 3500);
 })();
 
 /* =========================================================================
