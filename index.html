@@ -10675,7 +10675,14 @@ function renderTeacherSchedTab(){
     currentTeacherSchedId = teachers[0].id;
   picker.innerHTML = teachers.map(function(t){
     const st = teacherWeekStats(t.id);
-    return '<button type="button" class="class-pill '+(t.id===currentTeacherSchedId?'active':'')+'" data-tid="'+t.id+'">'+esc(t.name)+' <span style="opacity:.7;font-size:11px">('+st.count+')</span></button>';
+    /* v104: العدد = الحصص الموزّعة فعلًا في الجدول (مطابق للجدول الكامل ولوحة التحكم).
+       إن اختلف عن النصاب المسند في «توزيع النصاب» يظهر «الموزّع/النصاب» بلون منبّه بدل رقم يبدو خاطئًا */
+    let q=0; try{ q=teacherWeekPeriods(t.id)||0; }catch(e){ q=0; }
+    const diff = q>0 && q!==st.count;
+    const cnt = diff
+      ? '<span style="font-size:11px;font-weight:900;color:#b3261e;background:#fdecec;border:1px solid #f3c1bd;border-radius:999px;padding:0 6px;margin-inline-start:3px" title="'+esc('موزّع في الجدول '+st.count+' من نصاب '+q)+'">'+st.count+'/'+q+'</span>'
+      : '<span style="opacity:.7;font-size:11px">('+st.count+')</span>';
+    return '<button type="button" class="class-pill '+(t.id===currentTeacherSchedId?'active':'')+'" data-tid="'+t.id+'">'+esc(t.name)+' '+cnt+'</button>';
   }).join('');
   picker.querySelectorAll('.class-pill').forEach(function(b){
     b.addEventListener('click', function(){
@@ -10710,7 +10717,11 @@ function renderTeacherGrid(teacherId){
   if(meta){
     const subjTxt = st.subjects.length ? st.subjects.join('، ') : '—';
     meta.innerHTML = '<div class="teacher-meta">'+
-      '<div class="tm-item"><span>عدد حصص الأسبوع</span><b>'+st.count+' حصة</b></div>'+
+      '<div class="tm-item"><span>عدد حصص الأسبوع</span><b>'+st.count+' حصة</b>'+(function(){
+        let q=0; try{ q=teacherWeekPeriods(teacherId)||0; }catch(e){ q=0; }
+        if(!q || q===st.count) return (q?'<small style="display:block;font-size:11.5px;font-weight:800;color:#1e7a46;margin-top:2px">✓ مطابق للنصاب المسند ('+q+')</small>':'');
+        return '<small style="display:block;font-size:11.5px;font-weight:800;color:#b3261e;margin-top:2px">النصاب المسند '+q+' — '+(q>st.count?('لم تُوزَّع '+(q-st.count)+' حصة بعد'):('موزّع أكثر بـ '+(st.count-q)+' حصة'))+'</small>';
+      })()+'</div>'+
       '<div class="tm-item"><span>المواد التي يدرّسها</span><b>'+esc(subjTxt)+'</b></div>'+
       '</div>';
   }
@@ -28436,7 +28447,8 @@ function nbPromoShow(){
       try{ textFixes=nibrasFitOverflowTextForPdf(PV.zoomEl); }catch(e){ textFixes=null; }
       await new Promise(function(r){ setTimeout(r, 80); });
       for(var i=0;i<PV.sheets.length;i++){
-        var sh=PV.sheets[i], canvas=null, tryScale=S.paper==='A3'?2.4:3;
+        /* أوراق كثيرة (كل المدرّسين): دقة أقل قليلًا (≈ 210 نقطة/إنش) حتى يبقى الملف خفيفًا على الجهاز */
+        var sh=PV.sheets[i], canvas=null, tryScale=PV.sheets.length>4 ? (S.paper==='A3'?1.8:2.2) : (S.paper==='A3'?2.4:3);
         await new Promise(function(r){ setTimeout(r, 30); });
         for(var att=0; att<4 && !canvas; att++){
           if(att) await new Promise(function(r){ setTimeout(r, 300); });
@@ -28456,9 +28468,9 @@ function nbPromoShow(){
           for(var y=0; y<canvas.height-4; y+=pagePx){
             var hh=Math.min(pagePx, canvas.height-y);
             var c2=document.createElement('canvas'); c2.width=canvas.width; c2.height=pagePx; var g=c2.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c2.width,c2.height); g.drawImage(canvas, 0, y, canvas.width, hh, 0, 0, canvas.width, hh);
-            out.push(safeJpeg(c2));
+            out.push(safeJpeg(c2, PV.sheets.length>4?0.8:0.95));
           }
-        } else out.push(safeJpeg(canvas));
+        } else out.push(safeJpeg(canvas, PV.sheets.length>4?0.8:0.95));
       }
     } finally {
       try{ if(textFixes) nibrasRestoreOverflowTextForPdf(textFixes); }catch(e){}
@@ -28477,6 +28489,33 @@ function nbPromoShow(){
     var js=auto?'<script>(function(){var go=function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);};var im=document.images,n=im.length,c=0;var one=function(){if(++c>=n)go();};if(!n)go();for(var i=0;i<n;i++){if(im[i].complete)one();else{im[i].onload=one;im[i].onerror=one;}}window.addEventListener("afterprint",function(){setTimeout(function(){try{window.close();}catch(e){}},300);});})();<\/script>':'';
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>'+E(PV.name||'طباعة')+'</title><style>'+css+'</style></head><body>'+imgs+js+'</body></html>';
   }
+  function printImagesInMain(r){
+    var D=document, oldH=D.getElementById('nbImgPrintHost'), oldS=D.getElementById('nbImgPrintCss');
+    if(oldH) oldH.remove(); if(oldS) oldS.remove();
+    var host=D.createElement('div'); host.id='nbImgPrintHost';
+    host.innerHTML=r.pages.map(function(u){ return '<img class="nbipg" alt="" src="'+u+'">'; }).join('');
+    var st=D.createElement('style'); st.id='nbImgPrintCss';
+    /* محدِّد قوي جدًا: يتغلب على قواعد الشاشة مثل حشوة الشريط العلوي (padding-top) التي كانت تدفع الصورة لورقة ثانية */
+    var X='html:root:not(#nb_ip_a):not(#nb_ip_b):not(#nb_ip_c) body';
+    st.textContent='@media screen{#nbImgPrintHost{display:none!important}}'+
+      '@media print{@page{size:'+r.W+'mm '+r.H+'mm;margin:0}'+
+      /* ارتفاع المستند = عدد الأوراق × ارتفاع الورقة بالضبط (وإلا تخرج ورقة بيضاء زائدة في النهاية) */
+      'html:root:not(#nb_ip_a):not(#nb_ip_b):not(#nb_ip_c),'+X+'{margin:0!important;padding:0!important;background:#fff!important;height:'+(r.pages.length*r.H-0.6)+'mm!important;min-height:0!important;max-height:'+(r.pages.length*r.H-0.6)+'mm!important;overflow:hidden!important;zoom:1!important;transform:none!important}'+
+      X+'>*:not(#nbImgPrintHost){display:none!important}'+
+      X+'>#nbImgPrintHost{display:block!important;visibility:visible!important;position:static!important;margin:0!important;padding:0!important;transform:none!important}'+
+      X+'>#nbImgPrintHost img.nbipg{display:block!important;break-before:auto!important;page-break-before:auto!important;visibility:visible!important;width:'+r.W+'mm!important;height:'+(r.H-0.3)+'mm!important;max-width:none!important;margin:0!important;object-fit:fill;padding:0!important;border:0!important;break-after:page!important;page-break-after:always!important;break-inside:avoid!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+      X+'>#nbImgPrintHost img.nbipg:last-child{break-after:auto!important;page-break-after:auto!important}}';
+    D.head.appendChild(st); D.body.appendChild(host);
+    var cleaned=false, clean=function(){ if(cleaned) return; cleaned=true; setTimeout(function(){ try{ host.remove(); st.remove(); }catch(e){} }, 400); };
+    try{ window.addEventListener('afterprint', clean, {once:true}); }catch(e){}
+    setTimeout(clean, 180000);
+    var imgs=host.querySelectorAll('img'), n=imgs.length, c=0, fired=false;
+    var go=function(){ if(fired) return; fired=true; setTimeout(function(){ try{ window.focus(); window.print(); }catch(e){} }, 120); };
+    if(!n){ clean(); return false; }
+    for(var i=0;i<n;i++){ if(imgs[i].complete) c++; else { imgs[i].onload=imgs[i].onerror=function(){ if(++c>=n) go(); }; } }
+    if(c>=n) go(); else setTimeout(go, 6000);
+    return true;
+  }
   async function printAsImages(wrapped, android){
     if(imgPrintBusy) return true;
     imgPrintBusy=true; showBusy(true, '⏳ جارٍ تجهيز الطباعة…');
@@ -28488,6 +28527,11 @@ function nbPromoShow(){
     if(android){
       var hA=imagesPrintHtml(r, true);
       try{ if(NibrasAndroid.printInChromeSized) NibrasAndroid.printInChromeSized(hA, S.paper||'A4', S.orient||'portrait'); else NibrasAndroid.printInChrome(hA); return true; }catch(e){ return false; }
+    }
+    /* v104: في الويندوز تُطبع الصور من نافذة التطبيق نفسها (لا نافذة منبثقة ولا إطار مخفي):
+       بعض تطبيقات الويندوز تتجاهل الطباعة من النوافذ المنبثقة/الإطارات فلا يحدث شيء عند الضغط على «طباعة» */
+    if(/Windows/i.test(navigator.userAgent||'')){
+      try{ if(printImagesInMain(r)) return true; }catch(e){}
     }
     if(wrapped){
       var nw=null; try{ nw=window.open('', '_blank'); }catch(e){ nw=null; }
@@ -28514,7 +28558,9 @@ function nbPromoShow(){
     /* v99: نافذة طباعة النظام تبدأ غالبًا بقياس الطابعة الافتراضي (A4) فتصغّر ورقة A3 داخلها — ننبّه المستخدم */
     if(S.paper==='A3'){ try{ T('📄 في نافذة الطباعة اختر «حجم الورق: A3» و«أفقي/عمودي» كما في المعاينة — وتأكد أن الطابعة تدعم A3'); }catch(e){} }
     /* v100: جدول الامتحانات يُطبع على كل الأجهزة صورةً مطابقة تمامًا لملف PDF (ورقة واحدة كاملة كما في المعاينة) */
-    if(PV.it && PV.it.act==='exams' && !S.__vecPrint){
+    /* v105: «جداول كل المدرّسين دفعة واحدة» أيضًا — كانت تخرج بخطوط ضخمة وأعمدة مقصوصة في بعض الأجهزة
+       (تطبيقات العرض مثل WPS لا تفهم تنسيق الصفحات)؛ الصور تُطبع طبق الأصل من المعاينة دائمًا */
+    if(PV.it && (PV.it.act==='exams' || PV.it.act==='all_teachers') && !S.__vecPrint){
       var andr=!!(window.NibrasAndroid && NibrasAndroid.printInChrome), UAe=navigator.userAgent||'';
       var wrE=/Electron/i.test(UAe) || !!(window.chrome && window.chrome.webview) || !!window.__TAURI__ || (/Windows/i.test(UAe) && /\bwv\b|WebView/i.test(UAe));
       printAsImages(wrE, andr).then(function(ok){ if(!ok){ S.__vecPrint=true; try{ doPrint(); } finally { S.__vecPrint=false; } } });
@@ -28558,10 +28604,10 @@ function nbPromoShow(){
   }
   /* v98: canvas.toDataURL يعيد "data:," (صورة فارغة) عند نفاد ذاكرة الرسم في بعض الأجهزة،
      فيخرج ملف PDF تالف لا يُفتح. هنا نتحقق ونصغّر الصورة حتى تنجح */
-  function safeJpeg(cv){
-    var src=cv;
+  function safeJpeg(cv, q){
+    var src=cv; q=q||0.95;
     for(var k=0;k<5;k++){
-      var u=''; try{ u=src.toDataURL('image/jpeg',0.95); }catch(e){ u=''; }
+      var u=''; try{ u=src.toDataURL('image/jpeg',q); }catch(e){ u=''; }
       if(u && u.length>1200 && u.indexOf('data:image/jpeg')===0) return u;
       var c2=document.createElement('canvas'); c2.width=Math.max(200, Math.round(src.width*0.75)); c2.height=Math.max(200, Math.round(src.height*0.75));
       var g=c2.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c2.width,c2.height); g.drawImage(src,0,0,c2.width,c2.height); src=c2;
