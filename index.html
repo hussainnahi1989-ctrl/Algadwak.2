@@ -10404,13 +10404,36 @@ function appFontApply(v){
         if(!ev.data || ev.data.type!=='nb-new-version') return;
         const busy = document.querySelector('.nb-pop-bg:not([hidden]), #nbBusy:not([hidden])') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
         if(Date.now()-bootAt < 20000 && !busy){ location.reload(); return; }
-        if(document.getElementById('nbUpdBar')) return;
-        const bar=document.createElement('div'); bar.id='nbUpdBar'; bar.className='nb-upd-bar no-print';
-        bar.innerHTML='<span>🔄 وصل تحديث جديد للبرنامج</span><button type="button">تحديث الآن</button><button type="button" class="x" aria-label="لاحقًا">✕</button>';
-        bar.querySelector('button').onclick=function(){ location.reload(); };
-        bar.querySelector('.x').onclick=function(){ bar.remove(); };
-        document.body.appendChild(bar);
+        /* v102: تحديث صامت إجباري — لا شريط ولا إشعار. يُعاد التحميل في أول لحظة آمنة:
+           عند خروج المستخدم من التطبيق (الصفحة مخفية)، أو بعد 45 ثانية بلا لمس ولا كتابة ولا نافذة مفتوحة.
+           البيانات تُحفظ فور كل تعديل، فلا يضيع شيء. */
+        nbSilentUpdate();
       });
+      function nbSilentUpdate(){
+        if(window.__nbSilentUpd) return; window.__nbSilentUpd=true;
+        let last=Date.now();
+        const touch=function(){ last=Date.now(); };
+        ['pointerdown','keydown','input','wheel','touchstart'].forEach(function(t){ window.addEventListener(t, touch, {capture:true, passive:true}); });
+        /* اختيار ملف (شعار/نسخة احتياطية…) يُخفي الصفحة مؤقتًا — لا نعيد التحميل حتى ينتهي */
+        let picking=0;
+        document.addEventListener('click', function(e){ const f=e.target && e.target.closest && e.target.closest('input[type=file],label'); if(f && (f.matches('input[type=file]') || f.querySelector('input[type=file]') || (f.htmlFor && document.getElementById(f.htmlFor) && document.getElementById(f.htmlFor).type==='file'))) picking=Date.now(); }, true);
+        document.addEventListener('change', function(e){ if(e.target && e.target.type==='file') picking=0; }, true);
+        const unsafe=function(){
+          if(picking && Date.now()-picking<10*60000) return true;
+          return !!(document.querySelector('.nb-pop-bg:not([hidden]), #nbBusy:not([hidden]), #nbPvRoot, #nbSaveAs, .modal-bg.open, .modal-bg.show, .nbxc-back, .nwn-back')
+            || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
+        };
+        const go=function(){ try{ location.reload(); }catch(e){} };
+        /* عند العودة إلى التطبيق بعد غياب دقيقتين فأكثر يُحدَّث فورًا (المستخدم لم يكن يعمل) */
+        let hidAt=0;
+        document.addEventListener('visibilitychange', function(){
+          if(document.visibilityState==='hidden'){ hidAt=Date.now(); return; }
+          if(hidAt && Date.now()-hidAt>120000 && !unsafe()) go();
+          hidAt=0;
+        });
+        const tick=function(){ if(Date.now()-last>45000 && !unsafe()) go(); else setTimeout(tick, 5000); };
+        setTimeout(tick, 5000);
+      }
       /* احتياط: إن فاتت الرسالة (وصلت قبل جاهزية الصفحة) نقرأ علامة التحديث مباشرة */
       let tries=0;
       const poll=function(){
@@ -30476,7 +30499,21 @@ function nbPromoShow(){
   /* ───────────── شريط المسار أعلى الصفحة ───────────── */
   var C=null;
   function crumb(){
-    if(!on()){ if(C) C.hidden=true; return; }
+    if(!on()){
+      if(C) C.hidden=true;
+      /* v102: في نمط القائمة الجانبية/التبويبات لا يوجد شريط مسار — يظهر الشريط الإخباري وحده أعلى الصفحة */
+      try{
+        var mn=document.querySelector('main');
+        if(mn){
+          var solo=document.getElementById('nbTkSolo');
+          if(!solo){ solo=document.createElement('div'); solo.id='nbTkSolo'; solo.className='nbc nbc-solo no-print'; mn.insertBefore(solo, mn.firstChild); }
+          var tk=nbTickerEl(); if(tk && tk.parentNode!==solo) solo.appendChild(tk);
+          solo.hidden=false; nbTickerFit();
+        }
+      }catch(_){ }
+      return;
+    }
+    try{ var so=document.getElementById('nbTkSolo'); if(so) so.hidden=true; }catch(_){ }
     var main=document.querySelector('main'); if(!main) return;
     if(!C){ C=document.createElement('nav'); C.id='nbCrumb'; C.className='nbc no-print'; C.setAttribute('aria-label','المسار'); main.insertBefore(C, main.firstChild); C.addEventListener('click', onCrumb); }
     var v=curView(), h='<button type="button" class="nbc-home" data-c="home"><span class="g" aria-hidden="true"><i></i><i></i><i></i><i></i></span>القائمة</button>';
@@ -30485,7 +30522,71 @@ function nbPromoShow(){
       h+='<span class="nbc-sep">‹</span><button type="button" class="nbc-it'+(hasSub?'':' cur')+'" data-c="sec">'+E(secIcon(v))+' '+E(secName(v))+'</button>';
       if(hasSub){ var a=subItems(v).find(function(x){ return x.active; }); if(a) h+='<span class="nbc-sep">‹</span><span class="nbc-it cur">'+E(a.icon)+' '+E(a.name)+'</span>'; }
     }
-    C.innerHTML=h; C.hidden=false;
+    /* v102: المسار في حاوية خاصة، والشريط الإخباري عنصر ثابت بجانبه لا يُعاد بناؤه (فلا تنقطع حركته عند التنقّل) */
+    if(!C.__path){ C.innerHTML=''; C.__path=document.createElement('div'); C.__path.className='nbc-path'; C.appendChild(C.__path); }
+    try{ var tk2=nbTickerEl(); if(tk2 && tk2.parentNode!==C) C.appendChild(tk2); }catch(_){ }
+    C.__path.innerHTML=h; C.hidden=false;
+    try{ nbTickerFit(); }catch(_){ }
+  }
+  /* ───────────── v102: الشريط الإخباري المتحرك (إعلان تطبيق الإدارة المدرسية والامتحانات) ───────────── */
+  var TK=null, TK_URL='https://hussainnahi1989-ctrl.github.io/Algadwak.2/store.html';
+  var TK_MSG=['حمّل تطبيق «الإدارة المدرسية والامتحانات»','لإنشاء القوائم الامتحانية وخارطة الجلوس','وترقيم القاعات الامتحانية','والقوائم الموحّدة والمفردة','للحصول على التطبيق اضغط هنا 👈'];
+  function nbTickerCss(){
+    if(document.getElementById('nbTickerCss')) return;
+    var st=document.createElement('style'); st.id='nbTickerCss';
+    st.textContent=
+    '.nbc-path{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:0 0 auto}'+
+    '.nbc-solo{padding:5px!important}.nbc-solo .nbtk{margin:0;flex-basis:100%}#nbTkSolo[hidden]{display:none!important}'+
+    '.nbtk{flex:1 1 260px;min-width:0;display:flex;align-items:stretch;height:40px;margin-inline-start:6px;border-radius:12px;overflow:hidden;cursor:pointer;text-decoration:none;'+
+      'background:linear-gradient(90deg,#0b1a3e,#14295f 50%,#0b1a3e);border:1px solid rgba(217,180,90,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 14px rgba(11,26,62,.22);-webkit-tap-highlight-color:transparent;position:relative}'+
+    '.nbtk:focus-visible{outline:3px solid #f0d78c;outline-offset:2px}'+
+    '.nbtk-badge{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:0 13px;background:linear-gradient(135deg,#f6dd93,#d9a93a);color:#2b1a00;font-weight:900;font-size:13.5px;white-space:nowrap;position:relative;z-index:2;box-shadow:-6px 0 14px rgba(0,0,0,.35)}'+
+    '.nbtk-badge:after{content:"";position:absolute;top:0;bottom:0;left:-11px;width:12px;background:linear-gradient(135deg,#f6dd93,#d9a93a);clip-path:polygon(100% 0,0 50%,100% 100%)}'+
+    '.nbtk-dot{width:8px;height:8px;border-radius:50%;background:#c0392b;box-shadow:0 0 0 0 rgba(192,57,43,.7);animation:nbtkPulse 1.5s infinite}'+
+    '.nbtk-vp{flex:1 1 auto;min-width:0;position:relative;overflow:hidden;direction:ltr;'+
+      '-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 28px,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 28px,#000 calc(100% - 22px),transparent 100%)}'+
+    '.nbtk-track{position:absolute;top:0;bottom:0;left:0;display:flex;align-items:center;white-space:nowrap;will-change:transform;animation:nbtkMove var(--nbtk-dur,40s) linear infinite}'+
+    '.nbtk:hover .nbtk-track,.nbtk:focus-visible .nbtk-track{animation-play-state:paused}'+
+    '.nbtk-run{display:inline-flex;align-items:center;direction:rtl;padding-inline-end:46px}'+
+    '.nbtk-run span{color:#fff;font-weight:800;font-size:14.5px;letter-spacing:.1px}'+
+    '.nbtk-run span.k{color:#f0d78c;font-weight:900}'+
+    '.nbtk-run span.go{color:#0b1a3e;background:linear-gradient(135deg,#7ef0b0,#2ecc71);border-radius:999px;padding:3px 12px;font-weight:900;margin-inline-start:4px;box-shadow:0 0 12px rgba(46,204,113,.55)}'+
+    '.nbtk-run i{display:inline-block;width:6px;height:6px;transform:rotate(45deg);background:#d9b45a;margin:0 12px;border-radius:1px;flex:none}'+
+    '.nbtk-shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.10) 50%,transparent 60%);background-size:220% 100%;animation:nbtkShine 5s ease-in-out infinite;z-index:1}'+
+    '@keyframes nbtkMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}'+
+    '@keyframes nbtkPulse{0%{box-shadow:0 0 0 0 rgba(192,57,43,.7)}70%{box-shadow:0 0 0 9px rgba(192,57,43,0)}100%{box-shadow:0 0 0 0 rgba(192,57,43,0)}}'+
+    '@keyframes nbtkShine{0%{background-position:120% 0}60%,100%{background-position:-120% 0}}'+
+    'html[data-theme="night"] .nbtk{border-color:rgba(240,215,140,.45)}'+
+    '@media (max-width:640px){.nbtk{flex-basis:100%;margin-inline-start:0;height:38px}.nbtk-badge{font-size:12.5px;padding:0 10px}.nbtk-run span{font-size:13.5px}}'+
+    '@media (prefers-reduced-motion:reduce){.nbtk-track{animation-duration:calc(var(--nbtk-dur,40s) * 2)}.nbtk-shine,.nbtk-dot{animation:none}}'+
+    '@media print{.nbtk{display:none!important}}';
+    document.head.appendChild(st);
+  }
+  function nbTickerRun(){
+    return '<div class="nbtk-run">'+TK_MSG.map(function(m, i){
+      var last=i===TK_MSG.length-1;
+      return (i?'<i></i>':'')+'<span class="'+(i===0?'k':(last?'go':''))+'">'+E(m)+'</span>';
+    }).join('')+'</div>';
+  }
+  function nbTickerEl(){
+    if(TK) return TK;
+    nbTickerCss();
+    TK=document.createElement('a');
+    TK.className='nbtk no-print'; TK.href=TK_URL; TK.target='_blank'; TK.rel='noopener noreferrer';
+    TK.setAttribute('aria-label', TK_MSG.join(' — '));
+    TK.innerHTML='<span class="nbtk-badge"><span class="nbtk-dot"></span>📢 جديد</span><span class="nbtk-vp"><span class="nbtk-track">'+nbTickerRun()+nbTickerRun()+'</span></span><span class="nbtk-shine"></span>';
+    /* يُفتح المتجر خارج التطبيق (متصفح خارجي) بالطريقة نفسها المعتمدة لروابط المتجر */
+    TK.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try{ (window.nbOpenOut||openOut)(TK_URL); }catch(_){ try{ window.open(TK_URL,'_blank'); }catch(__){} } }, true);
+    try{ window.addEventListener('resize', function(){ clearTimeout(TK.__rt); TK.__rt=setTimeout(nbTickerFit, 250); }); }catch(_){ }
+    return TK;
+  }
+  /* سرعة ثابتة (≈ 55 بكسل/ثانية) مهما كان طول النص أو عرض الشاشة */
+  function nbTickerFit(){
+    if(!TK || !TK.isConnected) return;
+    var tr=TK.querySelector('.nbtk-track'); if(!tr) return;
+    var w=tr.scrollWidth/2; if(!w) { setTimeout(nbTickerFit, 400); return; }
+    var dur=Math.max(14, Math.round(w/55));
+    if(TK.__dur!==dur){ TK.__dur=dur; TK.style.setProperty('--nbtk-dur', dur+'s'); }
   }
   function onCrumb(e){
     var b=e.target.closest && e.target.closest('[data-c]'); if(!b) return;
