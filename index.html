@@ -30508,7 +30508,7 @@ function nbPromoShow(){
           var solo=document.getElementById('nbTkSolo');
           if(!solo){ solo=document.createElement('div'); solo.id='nbTkSolo'; solo.className='nbc nbc-solo no-print'; mn.insertBefore(solo, mn.firstChild); }
           var tk=nbTickerEl(); if(tk && tk.parentNode!==solo) solo.appendChild(tk);
-          solo.hidden=false; nbTickerFit();
+          solo.hidden=false; nbTickerVis(); nbTickerFit();
         }
       }catch(_){ }
       return;
@@ -30526,7 +30526,7 @@ function nbPromoShow(){
     if(!C.__path){ C.innerHTML=''; C.__path=document.createElement('div'); C.__path.className='nbc-path'; C.appendChild(C.__path); }
     try{ var tk2=nbTickerEl(); if(tk2 && tk2.parentNode!==C) C.appendChild(tk2); }catch(_){ }
     C.__path.innerHTML=h; C.hidden=false;
-    try{ nbTickerFit(); }catch(_){ }
+    try{ nbTickerVis(); nbTickerFit(); }catch(_){ }
   }
   /* ───────────── v102: الشريط الإخباري المتحرك (إعلان تطبيق الإدارة المدرسية والامتحانات) ───────────── */
   var TK=null, TK_URL='https://hussainnahi1989-ctrl.github.io/Algadwak.2/store.html';
@@ -30536,6 +30536,7 @@ function nbPromoShow(){
     var st=document.createElement('style'); st.id='nbTickerCss';
     st.textContent=
     '.nbc-path{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:0 0 auto}'+
+    '.nbtk[hidden],#nbTkSolo.nbtk-off{display:none!important}'+
     '.nbc-solo{padding:5px!important}.nbc-solo .nbtk{margin:0;flex-basis:100%}#nbTkSolo[hidden]{display:none!important}'+
     '.nbtk{flex:1 1 260px;min-width:0;display:flex;align-items:stretch;height:40px;margin-inline-start:6px;border-radius:12px;overflow:hidden;cursor:pointer;text-decoration:none;'+
       'background:linear-gradient(90deg,#0b1a3e,#14295f 50%,#0b1a3e);border:1px solid rgba(217,180,90,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 14px rgba(11,26,62,.22);-webkit-tap-highlight-color:transparent;position:relative}'+
@@ -30553,7 +30554,7 @@ function nbPromoShow(){
     '.nbtk-run span.go{color:#0b1a3e;background:linear-gradient(135deg,#7ef0b0,#2ecc71);border-radius:999px;padding:3px 12px;font-weight:900;margin-inline-start:4px;box-shadow:0 0 12px rgba(46,204,113,.55)}'+
     '.nbtk-run i{display:inline-block;width:6px;height:6px;transform:rotate(45deg);background:#d9b45a;margin:0 12px;border-radius:1px;flex:none}'+
     '.nbtk-shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.10) 50%,transparent 60%);background-size:220% 100%;animation:nbtkShine 5s ease-in-out infinite;z-index:1}'+
-    '@keyframes nbtkMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}'+
+    '@keyframes nbtkMove{from{transform:translateX(-50%)}to{transform:translateX(0)}}'+
     '@keyframes nbtkPulse{0%{box-shadow:0 0 0 0 rgba(192,57,43,.7)}70%{box-shadow:0 0 0 9px rgba(192,57,43,0)}100%{box-shadow:0 0 0 0 rgba(192,57,43,0)}}'+
     '@keyframes nbtkShine{0%{background-position:120% 0}60%,100%{background-position:-120% 0}}'+
     'html[data-theme="night"] .nbtk{border-color:rgba(240,215,140,.45)}'+
@@ -30561,6 +30562,61 @@ function nbPromoShow(){
     '@media (prefers-reduced-motion:reduce){.nbtk-track{animation-duration:calc(var(--nbtk-dur,40s) * 2)}.nbtk-shine,.nbtk-dot{animation:none}}'+
     '@media print{.nbtk{display:none!important}}';
     document.head.appendChild(st);
+  }
+  /* v103: فتح الرابط في متصفح الجهاز (خارج التطبيق) — أندرويد وحاسوب:
+     ١) جسر الأندرويد openExternal إن وُجد (الطريقة المضمونة).
+     ٢) داخل تطبيق مغلِّف بلا جسر: محاولات تفتح متصفح الجهاز عبر إطار مخفي (لا تمس صفحة التطبيق أبدًا)،
+        ونتحقق بعد كل محاولة: إن غادر المستخدم التطبيق فقد نجحت، وإلا نجرّب التالية.
+     ٣) إن تعذّر كل ذلك: نافذة صغيرة فيها الرابط وزر «نسخ» — لا يُفتح المتجر داخل التطبيق أبدًا.
+     ٤) في المتصفح العادي: تبويب جديد. */
+  function nbOpenInBrowser(url){
+    try{ if(window.NibrasAndroid && typeof window.NibrasAndroid.openExternal==='function'){ window.NibrasAndroid.openExternal(String(url)); return; } }catch(e){}
+    var UA=navigator.userAgent||'';
+    var andWV=/Android/i.test(UA) && (/; wv\)/.test(UA) || !!window.NibrasAndroid || /Version\/[\d.]+ Chrome/.test(UA));
+    var winWr=/Electron/i.test(UA) || !!(window.chrome && window.chrome.webview) || !!window.__TAURI__ || (/Windows/i.test(UA) && /\bwv\b|WebView/i.test(UA));
+    if(!andWV && !winWr){ var w=null; try{ w=window.open(url, '_blank', 'noopener'); }catch(e){ w=null; } if(!w) nbOpenFallback(url); return; }
+    var u=url.replace(/^https?:\/\//,'');
+    var tries=andWV
+      ? ['intent://'+u+'#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url='+encodeURIComponent(url)+';end',
+         'googlechrome://navigate?url='+encodeURIComponent(url)]
+      : ['microsoft-edge:'+url];
+    var left=false;
+    var onLeave=function(){ if(document.visibilityState==='hidden' || !document.hasFocus()) left=true; };
+    document.addEventListener('visibilitychange', onLeave); window.addEventListener('blur', onLeave);
+    var i=0;
+    var next=function(){
+      if(left){ cleanup(); return; }
+      if(i>=tries.length){ cleanup(); nbOpenFallback(url); return; }
+      var f=document.createElement('iframe'); f.style.cssText='position:fixed;width:1px;height:1px;left:-9999px;top:-9999px;border:0;opacity:0';
+      f.setAttribute('aria-hidden','true'); f.src=tries[i++]; document.body.appendChild(f);
+      setTimeout(function(){ try{ f.remove(); }catch(_){ } }, 3000);
+      setTimeout(next, 1600);
+    };
+    var cleanup=function(){ document.removeEventListener('visibilitychange', onLeave); window.removeEventListener('blur', onLeave); };
+    next();
+  }
+  window.nbOpenInBrowser=nbOpenInBrowser;
+  function nbOpenFallback(url){
+    var old=document.getElementById('nbOpenFb'); if(old) old.remove();
+    var m=document.createElement('div'); m.id='nbOpenFb'; m.className='no-print';
+    m.style.cssText='position:fixed;inset:0;z-index:9999600;background:rgba(6,14,34,.6);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl';
+    m.innerHTML='<div style="width:min(420px,94vw);background:#fff;border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden;font-family:inherit;text-align:center">'+
+      '<div style="background:linear-gradient(135deg,#13234a,#2b4f96);color:#fff;padding:16px;font-weight:900;font-size:17px">🌐 افتح الرابط في متصفح جهازك</div>'+
+      '<div style="padding:14px 16px;color:#41506e;font-size:13.5px;line-height:1.8">انسخ الرابط والصقه في المتصفح (Chrome أو غيره) للحصول على التطبيق:</div>'+
+      '<div style="margin:0 16px;padding:10px;border:1.5px dashed #d9b45a;border-radius:12px;background:#fbf8ef;direction:ltr;font-size:13px;font-weight:700;color:#13234a;word-break:break-all;user-select:all">'+E(url)+'</div>'+
+      '<div style="display:flex;gap:8px;padding:14px 16px 16px"><button type="button" data-k="copy" style="flex:1;border:0;border-radius:12px;padding:12px;font:inherit;font-weight:900;font-size:15px;cursor:pointer;background:linear-gradient(135deg,#f6dd93,#e3b84f);color:#3a2c07">📋 نسخ الرابط</button>'+
+      '<button type="button" data-k="x" style="border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:800;cursor:pointer;background:#eef2fa;color:#41506e">إغلاق</button></div></div>';
+    m.addEventListener('click', function(e){
+      var b=e.target.closest && e.target.closest('button');
+      if(e.target===m || (b && b.getAttribute('data-k')==='x')){ m.remove(); return; }
+      if(b && b.getAttribute('data-k')==='copy'){
+        var ok=function(){ b.textContent='✅ تم النسخ — الصقه في المتصفح'; };
+        try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(ok, function(){ legacy(); }); return; } }catch(_){ }
+        legacy();
+        function legacy(){ try{ var ta=document.createElement('textarea'); ta.value=url; ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); ok(); }catch(_){ } }
+      }
+    });
+    document.body.appendChild(m);
   }
   function nbTickerRun(){
     return '<div class="nbtk-run">'+TK_MSG.map(function(m, i){
@@ -30571,14 +30627,23 @@ function nbPromoShow(){
   function nbTickerEl(){
     if(TK) return TK;
     nbTickerCss();
-    TK=document.createElement('a');
-    TK.className='nbtk no-print'; TK.href=TK_URL; TK.target='_blank'; TK.rel='noopener noreferrer';
+    /* عنصر «رابط» بلا href: لا يمكن أن يُفتح المتجر داخل التطبيق بأي حال — الفتح عبر nbOpenInBrowser فقط */
+    TK=document.createElement('div');
+    TK.className='nbtk no-print'; TK.setAttribute('role','link'); TK.tabIndex=0;
+    TK.addEventListener('keydown', function(e){ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); nbOpenInBrowser(TK_URL); } });
     TK.setAttribute('aria-label', TK_MSG.join(' — '));
     TK.innerHTML='<span class="nbtk-badge"><span class="nbtk-dot"></span>📢 جديد</span><span class="nbtk-vp"><span class="nbtk-track">'+nbTickerRun()+nbTickerRun()+'</span></span><span class="nbtk-shine"></span>';
     /* يُفتح المتجر خارج التطبيق (متصفح خارجي) بالطريقة نفسها المعتمدة لروابط المتجر */
-    TK.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try{ (window.nbOpenOut||openOut)(TK_URL); }catch(_){ try{ window.open(TK_URL,'_blank'); }catch(__){} } }, true);
+    TK.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); nbOpenInBrowser(TK_URL); }, true);
     try{ window.addEventListener('resize', function(){ clearTimeout(TK.__rt); TK.__rt=setTimeout(nbTickerFit, 250); }); }catch(_){ }
     return TK;
+  }
+  /* لا يظهر الشريط في «الجدول الكامل» */
+  function nbTickerVis(){
+    if(!TK) return;
+    var hide=(curView()==='full');
+    TK.hidden=hide;
+    var so=document.getElementById('nbTkSolo'); if(so) so.classList.toggle('nbtk-off', hide);
   }
   /* سرعة ثابتة (≈ 55 بكسل/ثانية) مهما كان طول النص أو عرض الشاشة */
   function nbTickerFit(){
@@ -30842,7 +30907,7 @@ function nbPromoShow(){
     css(); ensure(); topBtn(); settingsCard();
     /* تحديث المسار عند الانتقال بين الأقسام والأقسام الفرعية */
     var orig=showView;
-    showView=function(){ var r=orig.apply(this, arguments); setTimeout(function(){ if(on()) crumb(); if(curView()==='settings') { settingsCard(); syncCard(); } }, 40); return r; };
+    showView=function(){ var r=orig.apply(this, arguments); setTimeout(function(){ if(on()) crumb(); else { try{ nbTickerVis(); }catch(_){ } } if(curView()==='settings') { settingsCard(); syncCard(); } }, 40); return r; };
     ['buildSubTabs','ttTeachAria','schedSubTabs','settingsNav'].forEach(function(id){ var el=$(id); if(el) el.addEventListener('click', function(){ setTimeout(crumb, 60); }); });
     backHook();
     apply();
