@@ -10734,7 +10734,7 @@ function renderTeacherGrid(teacherId){
         const bd = isConf ? 'var(--danger)' : isSel ? '#1e6fff' : (subj ? subj.color : '#ccc');
         html += '<td class="slot'+(found.jointId?' nb-joint':'')+'" data-d="'+d+'" data-p="'+p+'"'+(found.jointId?' data-joint="1" title="🔗 حصة مدمجة"':'')+'><div class="slot-inner '+clsExtra+'" style="background:'+bg+';border-inline-start:4px solid '+bd+'">'+
           '<b>'+esc(subj?subj.name:'—')+'</b>'+
-          '<span class="teach-hit">'+esc(nbJointLabel(DB, d, p, found, foundCls?foundCls.label:''))+'</span>'+
+          '<span class="teach-hit">'+esc(nbTeacherSlotLabel(DB, d, p, teacherId, found, foundCls?foundCls.label:''))+'</span>'+
           '</div></td>';
       } else if(off){
         html += '<td class="slot" data-d="'+d+'" data-p="'+p+'"><div class="slot-inner empty '+clsExtra+'" style="color:var(--danger);font-weight:800">تفريغ</div></td>';
@@ -16434,6 +16434,24 @@ function nbJointLabel(store, d, p, cell, fallback){
     return labs.length>1 ? labs.join(' + ') : fallback;
   }catch(e){ return fallback; }
 }
+/* v101 — كل شعب المدرّس في الحصة نفسها (لا الأولى فقط):
+   إن كان للمدرّس حصتان في شعبتين بالوقت نفسه (بعد «استبدال» مع تعارض مثلًا) يُظهرهما الجدول الرئيسي،
+   فيجب أن يظهرهما جدول المدرّس أيضًا مع علامة التعارض ⚠️ — والحصص المدمجة تبقى «أ + ب» كما هي. */
+function nbTeacherSlotLabel(store, d, p, teacherId, firstCell, firstLabel){
+  try{
+    const base = nbJointLabel(store, d, p, firstCell, firstLabel);
+    const more = [];
+    allClassesOf(store).forEach(function(c){
+      if(c.label===firstLabel) return;
+      const g=store.schedule[c.key]&&store.schedule[c.key].grid; const x=g&&g[d]?g[d][p]:null;
+      if(!x || x.teacherId!==teacherId) return;
+      if(firstCell && firstCell.jointId && x.jointId===firstCell.jointId) return; /* ضمن الدمج نفسه */
+      const sj = (store.subjects||[]).find(function(z){ return z.id===x.subjectId; });
+      more.push(c.label + ((firstCell && x.subjectId!==firstCell.subjectId && sj) ? ' ('+sj.name+')' : ''));
+    });
+    return more.length ? ('⚠️ ' + base + ' + ' + more.join(' + ')) : base;
+  }catch(e){ return firstLabel; }
+}
 function collectConflictsFrom(store){
   const out = [];
   store = store || DB;
@@ -16905,7 +16923,7 @@ function buildTeacherTableHtml(teacherId){
       }
       if(found){
         const subj = getSubject(found.cell.subjectId);
-        html += `<td class="slot"><div class="mp-cell"><b>${esc(subj?subj.name:'')}</b><span>${esc(nbJointLabel(DB, d, p, found.cell, found.cls.label))}</span></div></td>`;
+        html += `<td class="slot"><div class="mp-cell"><b>${esc(subj?subj.name:'')}</b><span>${esc(nbTeacherSlotLabel(DB, d, p, teacherId, found.cell, found.cls.label))}</span></div></td>`;
       } else {
         html += `<td class="slot empty-slot"><div class="mp-cell empty"><span>—</span></div></td>`;
       }
@@ -22193,7 +22211,7 @@ function pexXlsTeacherSheet(wb, tid){
       }
       if(hit){
         const sj=getSubject(hit.cell.subjectId);
-        cells.push(pexTintedCell(wb, ((sj&&sj.name)||'')+'\n'+nbJointLabel(DB, d, q, hit.cell, hit.cls.label), (sj&&sj.color)||null));
+        cells.push(pexTintedCell(wb, ((sj&&sj.name)||'')+'\n'+nbTeacherSlotLabel(DB, d, q, tid, hit.cell, hit.cls.label), (sj&&sj.color)||null));
       } else {
         cells.push(pexCell(wb, '—', {align:'center', border:true, color:'8494B8'}));
       }
@@ -23283,7 +23301,7 @@ function exportAllSchedulesExcel(){
         }
         if(found){
           const subj = getSubject(found.subjectId);
-          r += cell((subj?subj.name:'')+'\n'+(foundCls?foundCls.label:''), styleForSubject(subj?subj.color:'#CCCCCC'));
+          r += cell((subj?subj.name:'')+'\n'+(foundCls?nbTeacherSlotLabel(DB, d, p, t.id, found, foundCls.label):''), styleForSubject(subj?subj.color:'#CCCCCC'));
         } else if(off) r += cell('تفريغ','off');
         else r += cell('—','empty');
       }
