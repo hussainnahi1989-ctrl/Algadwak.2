@@ -316,6 +316,22 @@ textarea.inp{min-height:90px;resize:vertical}
 .ttbg{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;color:#fff;opacity:.12}
 .vthumb.tt .pl span{background:#FE2C55}
 .vbadge{display:inline-flex;align-items:center;gap:4px;background:#ff0000;color:#fff;padding:1px 9px;border-radius:999px;font-size:.74rem;font-weight:700}
+/* ===== simple home grid ===== */
+.ahead{display:flex;align-items:baseline;gap:10px;margin:22px 2px 14px}
+.ahead h1{font-size:1.35rem;font-weight:800}
+.ahead span{color:var(--mut);font-weight:700;font-size:.9rem}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:20px 12px}
+.aico{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:6px 2px;border-radius:18px;transition:.2s;min-width:0}
+.aico:hover{background:var(--soft)}
+.aico:active{transform:scale(.96)}
+.aico img{width:100%;max-width:96px;aspect-ratio:1;border-radius:24%;object-fit:cover;box-shadow:var(--sh);background:var(--soft)}
+.aico b{font-size:.88rem;font-weight:700;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+@media(min-width:700px){.agrid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:26px 16px}.aico img{max-width:116px}}
+@media(max-width:360px){.agrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* ===== shared-link focus mode ===== */
+body.focus .bnav,body.focus .dnav,body.focus .tsearch,body.focus #mSearch{display:none!important}
+body.focus{padding-bottom:20px}
+body.focus .back{background:var(--pri);color:#fff;padding:9px 16px;border-radius:999px}
 #toast{position:fixed;bottom:92px;left:50%;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:11px 20px;border-radius:999px;font-weight:700;opacity:0;transition:.3s;z-index:99;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 .fade{animation:fd .3s ease}
@@ -582,7 +598,7 @@ const fmtDate=d=>{try{return new Date(d).toLocaleDateString('ar-IQ',{year:'numer
 /* ---------- shell ---------- */
 function applySettings(){const s=S.settings;document.documentElement.style.setProperty('--pri',s.color||'#4f46e5');$('#brandName').textContent=s.name||'متجري';$('#brandTag').textContent=s.tagline||'';document.title=s.name||'المتجر';$('#foot').textContent=s.footer||'';$('#brandIcon').textContent=(s.name||'م').trim()[0]}
 function setTheme(d){document.body.classList.toggle('dark',d);$('#themeBtn').innerHTML=d?I.sun:I.moon;try{localStorage.setItem('st-dark',d?'1':'0')}catch(e){}}
-function nav(cur){const t=[['','home','الرئيسية',I.home],['android','android','أندرويد',I.android],['windows','windows','حاسوب',I.windows],['all','all','الكل',I.grid],['support','support','الدعم',I.headset]];const navHtml=t.map(x=>`<a href="#${x[0]}" class="${cur===x[1]?'on':''}"><span class="ic">${x[3]}</span>${x[2]}</a>`).join('');$('#bnav').innerHTML=navHtml;$('#dnav').innerHTML=navHtml}
+function nav(cur){const t=[['','home','الرئيسية',I.home],['search','search','بحث',I.search],['support','support','الدعم',I.headset]];const navHtml=t.map(x=>`<a href="#${x[0]}" class="${cur===x[1]?'on':''}"><span class="ic">${x[3]}</span>${x[2]}</a>`).join('');$('#bnav').innerHTML=navHtml;$('#dnav').innerHTML=navHtml}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2300)}
 
 /* ---------- views ---------- */
@@ -593,31 +609,13 @@ function bindRows(){document.querySelectorAll('[data-sc]').forEach(b=>b.onclick=
 const GRADS=[['#6366f1','#06b6d4'],['#ec4899','#f59e0b'],['#10b981','#84cc16'],['#8b5cf6','#ec4899'],['#0ea5e9','#22d3ee'],['#f97316','#ef4444'],['#14b8a6','#0ea5e9'],['#64748b','#334155']];
 
 function renderHome(){
-  const apps=S.apps,feat=apps.filter(a=>a.featured);const heroL=(feat.length?feat:apps).slice(0,6);
-  const recent=[...apps].sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));
-  const top=[...apps].sort((a,b)=>(b.rating||0)-(a.rating||0));
-  const cs=cats();
+  const apps=S.apps;
   if(!apps.length){$('#view').innerHTML=`<div class="empty"><div class="big">📦</div><h2>المتجر فارغ</h2><p>لا توجد تطبيقات بعد.</p></div>`;return}
-  let h='<div class="home-top fade">';
-  h+=`<div class="hero">${heroL.map((a,i)=>{const sh=null;return `<div class="slide ${i?'':'on'} ${sh?'hm':''}" style="background:linear-gradient(135deg,${a.c1||S.settings.color},${a.c2||'#06b6d4'})">${sh?`<img class="mock" src="${sh}" alt="">`:''}<img src="${icon(a)}" alt=""><div><span class="tg">${a.featured?'⭐ مميز':'جديد'} · ${esc(a.cat)}</span><h3>${esc(a.name)}</h3><p>${esc(a.short)}</p><a class="go" href="#app-${a.id}">${I.dl} احصل عليه</a></div></div>`}).join('')}<div class="dots">${heroL.map((_,i)=>`<button data-i="${i}" class="${i?'':'on'}" aria-label="شريحة ${i+1}"></button>`).join('')}</div></div>`;
-  h+=`<aside class="card charts"><h3><span style="display:flex;align-items:center;gap:8px">${I.trophy} الأعلى تقييماً</span><a href="#all">الكل</a></h3>${top.slice(0,5).map((a,i)=>`<a class="rank" href="#app-${a.id}"><span class="n">${i+1}</span><img src="${icon(a)}" alt="" loading="lazy"><span class="in"><b>${esc(a.name)}</b><small>${esc(a.cat)} · ${stars(a.rating)}</small></span></a>`).join('')}</aside></div>`;
-  const nA=apps.filter(a=>a.platforms?.includes('android')).length,nW=apps.filter(a=>a.platforms?.includes('windows')).length;
-  h+=`<div class="quick"><a href="#all"><i style="background:linear-gradient(135deg,#6366f1,#06b6d4)">${I.grid}</i><span><b>كل التطبيقات</b><small>${apps.length} تطبيق</small></span></a><a href="#android"><i style="background:linear-gradient(135deg,#10b981,#84cc16)">${I.android}</i><span><b>أندرويد</b><small>${nA} تطبيق</small></span></a><a href="#windows"><i style="background:linear-gradient(135deg,#0ea5e9,#2563eb)">${I.windows}</i><span><b>الحاسوب</b><small>${nW} تطبيق</small></span></a><a href="#support"><i style="background:linear-gradient(135deg,#f97316,#ec4899)">${I.headset}</i><span><b>الدعم الفني</b><small>تواصل معنا</small></span></a></div>`;
-  if(cs.length>1)h+=`<div class="sec" style="margin-bottom:0"><div class="chips">${cs.map(c=>`<button class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>`;
-  h+=section('التطبيقات المميزة',feat,'all','⭐','linear-gradient(135deg,#f59e0b,#ef4444)');
-  h+=section('أحدث الإضافات والتحديثات',recent.slice(0,14),'all',I.news,'linear-gradient(135deg,#6366f1,#06b6d4)');
-  h+=section('لأجهزة أندرويد',apps.filter(a=>a.platforms?.includes('android')),'android',I.android,'linear-gradient(135deg,#10b981,#84cc16)');
-  h+=section('لأجهزة الحاسوب',apps.filter(a=>a.platforms?.includes('windows')),'windows',I.windows,'linear-gradient(135deg,#0ea5e9,#2563eb)');
-  if(cs.length)h+=`<section class="sec"><div class="sh"><h2><i style="background:linear-gradient(135deg,#8b5cf6,#ec4899)">${I.grid}</i>تصفّح حسب التصنيف</h2></div><div class="cgrid2">${cs.map((c,i)=>{const L=apps.filter(a=>a.cat===c),g=GRADS[i%GRADS.length];return `<button class="cat2" data-cat="${esc(c)}" style="background:linear-gradient(135deg,${g[0]},${g[1]})"><span class="ims">${L.slice(0,3).map(a=>`<img src="${icon(a)}" alt="">`).join('')}</span><b>${esc(c)}</b><small>${L.length} تطبيق</small></button>`}).join('')}</div></section>`;
+  let h=`<div class="ahead fade"><h1>كل التطبيقات</h1><span>${apps.length} تطبيق</span></div>`;
+  h+=`<div class="agrid fade">${apps.map(a=>`<a class="aico" href="#app-${a.id}"><img src="${icon(a)}" alt="" loading="lazy"><b>${esc(a.name)}</b></a>`).join('')}</div>`;
   const sb=supBtns('مرحباً، أحتاج مساعدة بخصوص تطبيقات '+(S.settings.name||''));
   if(sb)h+=`<div class="supban"><div class="tx"><h3>تحتاج مساعدة أو لديك استفسار؟</h3><p>فريق الدعم الفني جاهز للرد عليك</p></div><div class="supbtns">${sb}</div></div>`;
-  $('#view').innerHTML=h;bindRows();
-  let hi=0;const hero=$('.hero'),sl=[...document.querySelectorAll('.slide')],dt=[...document.querySelectorAll('.dots button')];
-  const show=i=>{hi=(i+sl.length)%sl.length;sl.forEach((s,k)=>s.classList.toggle('on',k===hi));dt.forEach((s,k)=>s.classList.toggle('on',k===hi))};
-  dt.forEach(b=>b.onclick=()=>{show(+b.dataset.i);restart()});
-  const restart=()=>{clearInterval(heroTimer);if(sl.length>1)heroTimer=setInterval(()=>show(hi+1),5000)};restart();
-  let sx=0;hero.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});hero.addEventListener('touchend',e=>{const d=e.changedTouches[0].clientX-sx;if(Math.abs(d)>45){show(hi+(d>0?1:-1));restart()}});
-  document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{st.cat=b.dataset.cat;location.hash='all'});
+  $('#view').innerHTML=h;
 }
 
 function renderSupport(){
@@ -680,8 +678,20 @@ function renderDetail(id){
   const vt=$('#vthumb');if(vt&&V.kind!=='link'){const play=()=>{if(vt.querySelector('iframe,video'))return;let src=V.src;if(V.p==='fb'){const W=Math.round(vt.clientWidth),Hh=Math.round(vt.clientHeight);src=src.replace(/&width=\d+|&height=\d+/g,'')+`&width=${W}&height=${Hh}`}vt.style.background='#000';
     vt.innerHTML=V.kind==='file'?`<video src="${esc(V.src)}" controls autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`:`<iframe src="${esc(src)}" title="فيديو" scrolling="no" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;vt.style.cursor='default';vt.style.backgroundImage='none'};vt.onclick=play;const vj=$('#vidJump');if(vj)vj.onclick=()=>{vt.scrollIntoView({behavior:'smooth',block:'center'});vt.parentElement.scrollTo({left:0,behavior:'smooth'});play()}}
   else if(vt){const vj=$('#vidJump');if(vj)vj.onclick=()=>vt.click()}
-  $('#backBtn').onclick=e=>{e.preventDefault();if(history.length>1)history.back();else location.hash=''};
-  $('#shareBtn').onclick=()=>copyText(location.href.split('#')[0]+'#app-'+a.id,'تم نسخ رابط التطبيق');
+  $('#backBtn').onclick=e=>{e.preventDefault();if(document.body.classList.contains('focus')){location.href=location.pathname;return}if(history.length>1)history.back();else location.hash=''};
+  if(document.body.classList.contains('focus'))$('#backBtn').innerHTML='🛍️ تصفّح كل التطبيقات';
+  $('#shareBtn').onclick=()=>shareApp(a);
+}
+/* رابط مباشر لصفحة التطبيق: يفتحها الصديق مباشرة دون الدخول للمتجر */
+function appLink(a){return location.origin+location.pathname+'?app='+encodeURIComponent(a.id)}
+function shareApp(a){
+  const url=appLink(a), text='📲 '+a.name+(a.short?'\n'+a.short:'')+'\n\nافتح التطبيق وحمّله من هنا:';
+  if(navigator.share){navigator.share({title:a.name,text:text,url:url}).catch(()=>{});return}
+  openModal(`<div class="mh"><h2>${I.share} مشاركة «${esc(a.name)}»</h2><button class="ibtn" data-close>${I.x}</button></div>
+    <p style="color:var(--mut);margin-bottom:10px">من يفتح هذا الرابط تظهر له صفحة التطبيق مباشرة.</p>
+    <div class="inp" style="direction:ltr;font-family:monospace;font-size:.82rem;word-break:break-all;user-select:all">${esc(url)}</div>
+    <div class="acts" style="justify-content:stretch"><a class="sbtn wa" style="flex:1" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text+'\n'+url)}">${I.wa}<span>واتساب</span></a><a class="sbtn tg" style="flex:1" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}">${I.tg}<span>تيليجرام</span></a><button class="btn pri" style="flex:1" id="cpyLink">نسخ الرابط</button></div>`);
+  $('#cpyLink').onclick=()=>{copyText(url,'تم نسخ رابط التطبيق');closeModal()};
 }
 function hostOf(u){try{const h=new URL(u).hostname.replace('www.','');return h.includes('drive.google')?'Google Drive':h.includes('mediafire')?'MediaFire':h.includes('github')?'GitHub':h.includes('mega')?'MEGA':h.includes('dropbox')?'Dropbox':h.includes('telegram')||h.includes('t.me')?'Telegram':h}catch(e){return''}}
 function copyText(t,msg){const done=()=>toast(msg||'تم النسخ');try{navigator.clipboard.writeText(t).then(done,()=>showCopy(t))}catch(e){showCopy(t)}}
@@ -887,12 +897,16 @@ document.addEventListener('click',e=>{if(!e.target.closest('.tsearch'))sg.classL
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();$('#lb').classList.remove('on')}});
 
 /* ---------- router ---------- */
-function route(){clearInterval(heroTimer);const h=decodeURIComponent(location.hash.slice(1));
+function route(){clearInterval(heroTimer);let h=decodeURIComponent(location.hash.slice(1));
+  if(FOCUS&&!h){h='app-'+FOCUS}
+  document.body.classList.toggle('focus',!!FOCUS&&h.startsWith('app-'));
   if(h.startsWith('app-')){nav('');renderDetail(h.slice(4))}
   else if(h==='admin'&&(unlocked||authed)){nav('');renderAdmin()}
   else if(h==='support'){nav('support');renderSupport();window.scrollTo({top:0})}
   else if(['android','windows','all','search'].includes(h)){nav(h==='search'?'':h);renderList(h);window.scrollTo({top:0})}
   else{nav('home');renderHome()}}
+/* فتح من رابط مشاركة: ?app=ID → صفحة التطبيق مباشرة بدون واجهة المتجر */
+const FOCUS=(()=>{try{const id=new URLSearchParams(location.search).get('app');return id&&byId(id)?id:''}catch(e){return ''}})();
 window.addEventListener('hashchange',route);
 $('#themeBtn').onclick=()=>setTheme(!document.body.classList.contains('dark'));
 $('#adminBtn').innerHTML=I.gear;$('#mSearch').innerHTML=I.search;
