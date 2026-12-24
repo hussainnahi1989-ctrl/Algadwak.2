@@ -316,6 +316,20 @@ textarea.inp{min-height:90px;resize:vertical}
 .ttbg{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;color:#fff;opacity:.12}
 .vthumb.tt .pl span{background:#FE2C55}
 .vbadge{display:inline-flex;align-items:center;gap:4px;background:#ff0000;color:#fff;padding:1px 9px;border-radius:999px;font-size:.74rem;font-weight:700}
+/* ===== store logo ===== */
+.brand .lg.img{background:none;box-shadow:none;overflow:hidden;padding:0}
+.brand .lg.img img{width:100%;height:100%;object-fit:contain;border-radius:inherit}
+.logoed{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.lgprev{width:72px;height:72px;border-radius:20px;display:grid;place-items:center;font-size:32px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--pri),var(--pri2));overflow:hidden;flex-shrink:0}
+.lgprev img{width:100%;height:100%;object-fit:contain;background:var(--card,#fff)}
+/* ===== download source chooser ===== */
+button.btn-dl{font:inherit;border:0;cursor:pointer;text-align:inherit}
+.dlch{display:flex;flex-direction:column;gap:10px}
+.dlch a{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;border:2px solid var(--c);color:var(--txt,inherit);background:var(--card,transparent);transition:.15s}
+.dlch a:hover,.dlch a:active{background:var(--c);color:#fff}
+.dlch .e{font-size:1.5rem;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--soft)}
+.dlch .t{flex:1;display:flex;flex-direction:column}.dlch .t b{font-weight:800}.dlch .t small{opacity:.75}
+.dlch svg{width:22px;height:22px;flex-shrink:0}
 /* ===== simple home grid ===== */
 .ahead{display:flex;align-items:baseline;gap:10px;margin:22px 2px 14px}
 .ahead h1{font-size:1.35rem;font-weight:800}
@@ -658,7 +672,12 @@ const pfBadges=a=>(a.platforms||[]).map(p=>PF[p]?`<span class="pf">${PF[p].i}${P
 const fmtDate=d=>{try{return new Date(d).toLocaleDateString('ar-IQ',{year:'numeric',month:'long',day:'numeric'})}catch(e){return d||''}};
 
 /* ---------- shell ---------- */
-function applySettings(){const s=S.settings;document.documentElement.style.setProperty('--pri',s.color||'#4f46e5');$('#brandName').textContent=s.name||'متجري';$('#brandTag').textContent=s.tagline||'';document.title=s.name||'المتجر';$('#foot').textContent=s.footer||'';$('#brandIcon').textContent=(s.name||'م').trim()[0]}
+function applySettings(){const s=S.settings;document.documentElement.style.setProperty('--pri',s.color||'#4f46e5');$('#brandName').textContent=s.name||'متجري';$('#brandTag').textContent=s.tagline||'';document.title=s.name||'المتجر';$('#foot').textContent=s.footer||'';setLogo(s)}
+function setLogo(s){const bi=$('#brandIcon');
+  if(s.logo){bi.innerHTML=`<img src="${s.logo}" alt="">`;bi.classList.add('img')}else{bi.textContent=(s.name||'م').trim()[0];bi.classList.remove('img')}
+  /* أيقونة تبويب المتصفح وأيقونة الشاشة الرئيسية */
+  const fav=s.logo||('data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${s.color||'#4f46e5'}"/><text x="32" y="44" font-size="34" text-anchor="middle" fill="#fff" font-family="Arial">${(s.name||'م').trim()[0]}</text></svg>`));
+  ['icon','apple-touch-icon'].forEach(r=>{let l=document.querySelector(`link[rel="${r}"]`);if(!l){l=document.createElement('link');l.rel=r;document.head.appendChild(l)}l.href=fav})}
 function setTheme(d){document.body.classList.toggle('dark',d);$('#themeBtn').innerHTML=d?I.sun:I.moon;try{localStorage.setItem('st-dark',d?'1':'0')}catch(e){}}
 function nav(cur){const t=[['','home','الرئيسية',I.home],['search','search','بحث',I.search],['support','support','الدعم',I.headset]];const navHtml=t.map(x=>`<a href="#${x[0]}" class="${cur===x[1]?'on':''}"><span class="ic">${x[3]}</span>${x[2]}</a>`).join('');$('#bnav').innerHTML=navHtml;$('#dnav').innerHTML=navHtml}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2300)}
@@ -723,7 +742,7 @@ function renderDetail(id){
   let h=`<a class="back" href="#" id="backBtn">${I.back} رجوع</a>
   <div class="dhead fade"><img src="${icon(a)}" alt=""><div style="flex:1;min-width:0"><h1>${esc(a.name)}</h1><div class="dev">${esc(a.dev||'')}</div><div class="meta">${pfBadges(a)}<span class="pf" style="background:var(--bg);color:var(--mut)">${esc(a.cat)}</span></div></div></div>
   <div class="facts"><div><b>${(+a.rating||0).toFixed(1)} <span class="stars">${I.star}</span></b><span>التقييم</span></div><div><b>${esc(a.dl||'—')}</b><span>التنزيلات</span></div><div><b>${esc(a.size||'—')}</b><span>الحجم</span></div><div><b>${esc(a.version||'—')}</b><span>الإصدار</span></div></div>
-  <div class="dls">${links.length?links.map((l,i)=>`<a class="btn-dl ${i?'alt':''}" href="${esc(l.url)}" target="_blank" rel="noopener">${I.dl}<span>${esc(l.label||'تحميل')}<small>${esc(hostOf(l.url))}</small></span></a>`).join(''):`<div class="note" style="flex:1">رابط التحميل غير متوفر حالياً</div>`}</div>
+  <div class="dls">${links.length?dlGroups(links).map((g,i)=>g.length===1?`<a class="btn-dl ${i?'alt':''}" href="${esc(g[0].url)}" target="_blank" rel="noopener">${I.dl}<span>${esc(g[0].label||'تحميل')}<small>${esc(hostOf(g[0].url))}</small></span></a>`:`<button type="button" class="btn-dl ${i?'alt':''}" data-dg="${i}">${I.dl}<span>${esc(g[0].label||'تحميل')}<small>${g.length} روابط · اختر المصدر</small></span></button>`).join(''):`<div class="note" style="flex:1">رابط التحميل غير متوفر حالياً</div>`}</div>
   <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="sharebtn" id="shareBtn">${I.share} مشاركة التطبيق</button>${sup().wa?`<a class="sharebtn" href="#support" data-wa="${esc('استفسار عن تطبيق: '+a.name)}" target="_blank" rel="noopener" style="color:#16a34a">${I.wa} استفسار عن التطبيق</a>`:''}${vid?`<button class="sharebtn" id="vidJump" style="color:#ef4444">${I.play} مشاهدة الفيديو</button>`:''}${parents.map(p=>`<a class="sharebtn" href="#app-${p.id}">${I.puzzle} ملحق لـ ${esc(p.name)}</a>`).join('')}</div>`;
   if(sh.length||vid)h+=`<section class="sec"><div class="shots">${V?(V.kind==='link'?`<a class="vthumb" id="vthumb" href="${esc(V.src)}" target="_blank" rel="noopener" style="background:linear-gradient(150deg,#1e293b,${V.c})"><div class="vlogo">${esc(V.n)}</div><div class="pl"><span style="background:${V.c}">${I.play}</span></div><span class="vt">▶ مشاهدة الفيديو على ${esc(V.n)} ↗</span></a>`:`<div class="vthumb ${V.pt?'tt':''}" id="vthumb" style="${V.th?`background-image:url('${V.th}')`:`background:linear-gradient(155deg,#111 10%,${V.c})`}">${V.th?'':`<div class="vlogo">${V.p==='tt'?I.tiktok:esc(V.n)}</div>`}<div class="pl"><span style="background:${V.c}">${I.play}</span></div><span class="vt">▶ ${V.p==='yt'?'فيديو تعريفي':'فيديو من '+esc(V.n)}</span></div>`):''}${sh.map((s,i)=>`<img src="${s}" data-i="${i}" alt="لقطة ${i+1}" loading="lazy">`).join('')}</div></section>`;
   h+=`<div class="two"><div>
@@ -743,6 +762,16 @@ function renderDetail(id){
   $('#backBtn').onclick=e=>{e.preventDefault();if(document.body.classList.contains('focus')){location.href=location.pathname;return}if(history.length>1)history.back();else location.hash=''};
   if(document.body.classList.contains('focus'))$('#backBtn').innerHTML='🛍️ تصفّح كل التطبيقات';
   $('#shareBtn').onclick=()=>shareApp(a);
+  {const G=dlGroups(links);document.querySelectorAll('[data-dg]').forEach(b=>b.onclick=()=>chooseDl(G[+b.dataset.dg]))}
+}
+/* روابط التحميل: الروابط التي لها نفس نص الزر تُجمع في زر واحد يُخيّر المستخدم بين المصادر */
+function normLbl(t){return String(t||'تحميل').trim().replace(/\s+/g,' ').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').toLowerCase()}
+function dlGroups(links){const m=new Map();links.forEach(l=>{const k=normLbl(l.label);if(!m.has(k))m.set(k,[]);m.get(k).push(l)});return [...m.values()]}
+function srcStyle(u){const h=hostOf(u);return h==='Google Drive'?['#1a73e8','🟦']:h==='MediaFire'?['#1299f3','🔥']:h==='MEGA'?['#d9272e','Ⓜ️']:h==='Telegram'?['#229ed9','✈️']:h==='Dropbox'?['#0061fe','📦']:h==='GitHub'?['#24292f','🐙']:['var(--pri)','🔗']}
+function chooseDl(g){
+  openModal(`<div class="mh"><h2>${I.dl} ${esc(g[0].label||'تحميل')}</h2><button class="ibtn" data-close>${I.x}</button></div>
+  <p style="color:var(--mut);margin-bottom:12px">اختر مصدر التحميل — إذا لم يعمل أحدها جرّب الآخر</p>
+  <div class="dlch">${g.map((l,i)=>{const st=srcStyle(l.url);return `<a href="${esc(l.url)}" target="_blank" rel="noopener" data-close style="--c:${st[0]}"><span class="e">${st[1]}</span><span class="t"><b>التحميل من ${esc(hostOf(l.url))}</b><small>${i===0?'الرابط الأساسي':'رابط احتياطي'}</small></span>${I.dl}</a>`}).join('')}</div>`);
 }
 /* رابط مباشر لصفحة التطبيق: يفتحها الصديق مباشرة دون الدخول للمتجر */
 function appLink(a){return location.origin+location.pathname+'?app='+encodeURIComponent(a.id)}
@@ -790,11 +819,13 @@ function renderAdmin(){
   }
   if(atab==='settings'){
     const s=S.settings;
-    P.innerHTML=`<div class="card"><div class="fg"><label>اسم المتجر</label><input class="inp" id="sName" value="${esc(s.name)}"></div><div class="fg"><label>الوصف المختصر</label><input class="inp" id="sTag" value="${esc(s.tagline)}"></div><div class="fg"><label>نص التذييل</label><input class="inp" id="sFoot" value="${esc(s.footer)}"></div><div class="fg"><label>اللون الرئيسي</label><div class="colors">${COLORS.map(c=>`<button style="background:${c}" data-c="${c}" class="${c===s.color?'on':''}"></button>`).join('')}<input type="color" id="sCol" value="${s.color}" style="width:44px;height:36px;border:0;background:none"></div></div><div class="fg"><label>رقم واتساب الدعم الفني <small>(لا يظهر للزبائن)</small></label><input class="inp" id="sWa" dir="ltr" value="${esc(sup().wa)}" placeholder="07XXXXXXXXX"></div><div class="fg"><label>رابط قناة تيليجرام</label><input class="inp" id="sTg" dir="ltr" value="${esc(sup().tg)}" placeholder="https://t.me/..."></div><div class="fg"><label>الرمز السري للوحة الإدارة</label><input class="inp" id="sPin" value="${esc(s.pin)}" maxlength="12"></div><div class="acts"><button class="btn pri" id="sSave">حفظ الإعدادات</button></div></div>
+    P.innerHTML=`<div class="card"><div class="fg"><label>شعار المتجر <small>(صورة مربعة يفضّل PNG)</small></label><div class="logoed"><span class="lgprev" id="lgPrev">${s.logo?`<img src="${s.logo}" alt="">`:esc((s.name||'م').trim()[0])}</span><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm pri" style="cursor:pointer">${I.plus} ${s.logo?'تغيير الشعار':'رفع شعار'}<input type="file" accept="image/*" id="lgFile" hidden></label>${s.logo?`<button class="btn sm bad" id="lgDel">${I.x} حذف الشعار</button>`:''}</div></div></div><div class="fg"><label>اسم المتجر</label><input class="inp" id="sName" value="${esc(s.name)}"></div><div class="fg"><label>الوصف المختصر</label><input class="inp" id="sTag" value="${esc(s.tagline)}"></div><div class="fg"><label>نص التذييل</label><input class="inp" id="sFoot" value="${esc(s.footer)}"></div><div class="fg"><label>اللون الرئيسي</label><div class="colors">${COLORS.map(c=>`<button style="background:${c}" data-c="${c}" class="${c===s.color?'on':''}"></button>`).join('')}<input type="color" id="sCol" value="${s.color}" style="width:44px;height:36px;border:0;background:none"></div></div><div class="fg"><label>رقم واتساب الدعم الفني <small>(لا يظهر للزبائن)</small></label><input class="inp" id="sWa" dir="ltr" value="${esc(sup().wa)}" placeholder="07XXXXXXXXX"></div><div class="fg"><label>رابط قناة تيليجرام</label><input class="inp" id="sTg" dir="ltr" value="${esc(sup().tg)}" placeholder="https://t.me/..."></div><div class="fg"><label>الرمز السري للوحة الإدارة</label><input class="inp" id="sPin" value="${esc(s.pin)}" maxlength="12"></div><div class="acts"><button class="btn pri" id="sSave">حفظ الإعدادات</button></div></div>
     <div class="card" style="margin-top:14px"><h3>${I.grid} التصنيفات</h3><p style="color:var(--mut);font-size:.88rem;margin-bottom:10px">التصنيفات تُكتب بحرية عند إضافة التطبيق. هنا يمكنك إعادة تسمية أي تصنيف فيتغيّر في كل تطبيقاته.</p>
     ${cats().length?cats().map((c,i)=>`<div class="lnk" style="grid-template-columns:1fr auto auto;align-items:center"><input class="inp" data-cn="${i}" value="${esc(c)}"><small style="color:var(--mut);white-space:nowrap">${S.apps.filter(a=>a.cat===c).length} تطبيق</small><button class="btn sm" data-cr="${i}">حفظ</button></div>`).join(''):'<p style="color:var(--mut)">لا توجد تصنيفات بعد</p>'}</div>`;
     const cl=cats();P.querySelectorAll('[data-cr]').forEach(b=>b.onclick=()=>{const i=+b.dataset.cr,nv=P.querySelector(`[data-cn="${i}"]`).value.trim();if(!nv){toast('اكتب اسم التصنيف');return}S.apps.forEach(a=>{if(a.cat===cl[i])a.cat=nv});save();renderAdmin();toast('تم تغيير اسم التصنيف')});
     let col=s.color;P.querySelectorAll('.colors button').forEach(b=>b.onclick=()=>{col=b.dataset.c;P.querySelectorAll('.colors button').forEach(x=>x.classList.toggle('on',x===b));document.documentElement.style.setProperty('--pri',col)});$('#sCol').oninput=e=>{col=e.target.value;document.documentElement.style.setProperty('--pri',col)};
+    $('#lgFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{s.logo=await readImg(f,256,.9,true);save();applySettings();renderAdmin();toast('تم حفظ الشعار')}catch(err){toast('تعذّر قراءة الصورة')}};
+    if($('#lgDel'))$('#lgDel').onclick=()=>confirmBox('حذف شعار المتجر والعودة للحرف؟',()=>{delete s.logo;save();applySettings();renderAdmin();toast('تم حذف الشعار')});
     $('#sSave').onclick=()=>{Object.assign(s,{name:$('#sName').value.trim()||'متجري',tagline:$('#sTag').value.trim(),footer:$('#sFoot').value.trim(),color:col,wa:normWa($('#sWa').value),tg:$('#sTg').value.trim(),pin:$('#sPin').value.trim()||'8245310'});save();applySettings();toast('تم حفظ الإعدادات')};
   }
   if(atab==='publish'){
@@ -900,7 +931,7 @@ function appForm(id){
   <div class="f2"><div class="fg"><label>اسم التطبيق *</label><input class="inp" id="fName" value="${esc(a.name)}"></div><div class="fg"><label>المطوّر</label><input class="inp" id="fDev" value="${esc(a.dev)}"></div></div>
   <div class="f2"><div class="fg"><label>التصنيف *</label><input class="inp" id="fCat" value="${esc(a.cat)}" placeholder="اكتب أي تصنيف تريده" autocomplete="off">${cats().length?`<div class="chips" id="catSug" style="margin-top:6px;padding-bottom:2px">${cats().map(c=>`<button type="button" class="chip" style="padding:4px 12px;font-size:.8rem" data-cs="${esc(c)}">${esc(c)}</button>`).join('')}</div><small style="color:var(--mut)">اكتب تصنيفاً جديداً، أو اضغط على تصنيف موجود لاختياره</small>`:''}</div><div class="fg"><label>الإصدار</label><input class="inp" id="fVer" value="${esc(a.version)}"></div></div>
   <div class="fg"><label>المنصّات</label><div class="pfs">${Object.entries(PF).map(([k,v])=>`<label><input type="checkbox" value="${k}" ${a.platforms.includes(k)?'checked':''}>${v.i} ${v.n}</label>`).join('')}</div></div>
-  <div class="fg"><label>روابط التحميل * <small>(Google Drive، MediaFire، أي رابط)</small></label><div id="lnks"></div><button class="btn sm" id="addLnk">${I.plus} رابط آخر</button></div>
+  <div class="fg"><label>روابط التحميل * <small>(Google Drive، MediaFire، أي رابط)</small></label><div class="note" style="margin-bottom:8px;font-size:.82rem">💡 لإعطاء الزبون خيارين (مثلاً Drive و MediaFire) اضغط «＋ بديل» أو اكتب <b>نفس نص الزر</b> لرابطين — سيظهر للزبون زر واحد يختار منه مصدر التحميل.</div><div id="lnks"></div><button class="btn sm" id="addLnk">${I.plus} رابط آخر</button></div>
   <div class="fg"><label>وصف قصير <small>(يظهر في القوائم)</small></label><input class="inp" id="fShort" value="${esc(a.short)}" maxlength="120"></div>
   <div class="fg"><label>الوصف الكامل</label><textarea class="inp" id="fDesc">${esc(a.desc)}</textarea></div>
   <div class="fg"><label>مميزات التطبيق <small>(كل ميزة في سطر)</small></label><textarea class="inp" id="fFeat">${esc((a.features||[]).join('\n'))}</textarea></div>
@@ -918,9 +949,10 @@ function appForm(id){
     if(d.kind==='link'){o.textContent=isFbShort(v)?'⚠️ هذا رابط مشاركة مختصر من فيسبوك (share أو fb.watch) ولا يعمل داخل المتجر — سيُفتح خارج المتجر. لتشغيله داخل المتجر: افتح الرابط في المتصفح وانسخ الرابط الكامل من شريط العنوان (الذي فيه /videos/ أو /watch/?v= أو /reel/)':isTtShort(v)?'⚠️ رابط تيك توك مختصر: سيُفتح خارج المتجر. لتشغيله داخل المتجر افتحه في المتصفح وانسخ الرابط الكامل الذي فيه /video/':'ℹ️ منصة غير معروفة ('+d.n+'): سيُفتح الفيديو خارج المتجر. لتشغيله داخل المتجر الصق «كود التضمين» من زر مشاركة ← تضمين (Embed) في موقع الفيديو';o.style.color='var(--warn)';return}
     o.textContent='✅ '+(d.kind==='file'?'ملف فيديو مباشر':'فيديو '+d.n)+' — يعمل داخل المتجر';o.style.color='var(--ok)'};$('#fVideo').oninput=chkV;chkV();
   document.querySelectorAll('[data-cs]').forEach(b=>b.onclick=()=>{$('#fCat').value=b.dataset.cs});
-  const drawLinks=()=>{$('#lnks').innerHTML=a.links.map((l,i)=>`<div class="lnk"><input class="inp" data-l="${i}" data-k="label" value="${esc(l.label)}" placeholder="نص الزر"><input class="inp u" data-l="${i}" data-k="url" value="${esc(l.url)}" placeholder="https://drive.google.com/..." dir="ltr"><button class="btn sm bad" data-rl="${i}">${I.x}</button></div>`).join('');
+  const drawLinks=()=>{$('#lnks').innerHTML=a.links.map((l,i)=>`<div class="lnk"><input class="inp" data-l="${i}" data-k="label" value="${esc(l.label)}" placeholder="نص الزر"><input class="inp u" data-l="${i}" data-k="url" value="${esc(l.url)}" placeholder="https://drive.google.com/..." dir="ltr"><span style="display:flex;gap:6px"><button class="btn sm" data-al="${i}" title="إضافة رابط بديل لنفس الزر">＋ بديل</button><button class="btn sm bad" data-rl="${i}">${I.x}</button></span></div>`).join('');
     document.querySelectorAll('#lnks input').forEach(n=>n.oninput=()=>a.links[n.dataset.l][n.dataset.k]=n.value);
-    document.querySelectorAll('[data-rl]').forEach(b=>b.onclick=()=>{a.links.splice(+b.dataset.rl,1);drawLinks()})};drawLinks();
+    document.querySelectorAll('[data-rl]').forEach(b=>b.onclick=()=>{a.links.splice(+b.dataset.rl,1);drawLinks()});
+    document.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>{const i=+b.dataset.al;a.links.splice(i+1,0,{label:a.links[i].label,url:''});drawLinks();const n=document.querySelector(`#lnks input[data-l="${i+1}"][data-k="url"]`);if(n)n.focus()})};drawLinks();
   $('#addLnk').onclick=()=>{a.links.push({label:'تحميل للحاسوب',url:''});drawLinks()};
   const drawThumbs=()=>{$('#thumbs').innerHTML=a.shots.map((s,i)=>`<div><img src="${s}"><button data-rs="${i}">${I.x}</button></div>`).join('')||'<small style="color:var(--mut)">لا توجد صور — ستظهر صور توضيحية تلقائية للتطبيقات التجريبية فقط</small>';document.querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>{a.shots.splice(+b.dataset.rs,1);drawThumbs()})};drawThumbs();
   $('#icFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;a.icon=await readImg(f,192,.85,true);$('#icPrev').src=a.icon};
