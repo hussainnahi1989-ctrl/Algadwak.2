@@ -7,7 +7,7 @@
    • باقي الملفات: المحفوظ فورًا مع تحديث صامت.
    • البيانات والتفعيل محفوظة في المتصفح ولا يمسّها التحديث.
    ========================================================================= */
-const CACHE = 'jadwal-cache-2026-12-v106';
+const CACHE = 'jadwal-cache-2027-01-v107';
 const CORE = ['./', './index.html', './assets/teacher-app-phone.png', './app-icon-192.png', './app-icon-180.png', './app-icon-512.png'];
 const PAGE_KEY = './index.html';
 const FLAG_KEY = './__nb_update_pending';   /* علامة «وصلت نسخة أحدث» يقرؤها البرنامج حتى لو فاتته الرسالة */
@@ -45,6 +45,21 @@ self.addEventListener('fetch', function(e){
   if(url.origin !== self.location.origin) return;            /* روابط خارجية لا تُمس */
 
   const isPage = req.mode === 'navigate' || /\/$|\.html$/.test(url.pathname);
+  /* صفحات أخرى في نفس المستودع (store.html — متجر التطبيقات، admin.html ...):
+     ليست صفحة الجدول — تُجلب من الشبكة بأحدث نسخة، ولا تُحفظ مكان صفحة الجدول أبدًا */
+  const isMain = /\/$/.test(url.pathname) || /\/index\.html$/.test(url.pathname);
+  if(isPage && !isMain){
+    const key = url.origin + url.pathname;
+    e.respondWith(
+      fetch(new Request(url.href, {cache:'no-store', credentials:'same-origin'})).then(function(res){
+        if(res && res.ok){ const copy = res.clone(); caches.open(CACHE).then(function(c){ c.put(key, copy); }); }
+        return res;
+      }).catch(function(){
+        return caches.match(key).then(function(hit){ return hit || new Response('<meta charset="utf-8"><p style="font:18px sans-serif;text-align:center;margin-top:40vh">لا يوجد اتصال بالإنترنت — أعد المحاولة</p>', {headers:{'Content-Type':'text/html; charset=utf-8'}}); });
+      })
+    );
+    return;
+  }
   if(isPage){
     e.respondWith(caches.open(CACHE).then(function(cache){
       return cache.match(PAGE_KEY).then(function(cached){
